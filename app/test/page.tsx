@@ -281,9 +281,10 @@ export default function PoolTablePage() {
             {/* 分页控制区 */}
             <div className="flex items-center justify-between p-4">
                 <div className="text-sm text-muted-foreground space-x-4">
-                    <span>当前第 {table.getState().pagination.pageIndex + 1} /{' '}
+                    {/* <span>当前第 {table.getState().pagination.pageIndex + 1} /{' '}
                         {table.getPageCount()} 页</span>
-                    <span>共 {table.getRowCount()} 条</span>
+                    <span>共 {table.getRowCount()} 条</span> */}
+                    {table.getState().pagination.pageIndex + 1}-{Math.min(table.getState().pagination.pageIndex + table.getState().pagination.pageSize, table.getRowCount())} of {table.getRowCount()} Items
                 </div>
 
                 <div className="flex space-x-2">
@@ -292,7 +293,7 @@ export default function PoolTablePage() {
                         <Select value={pagination.pageSize.toString()} onValueChange={(v) =>
                             setPagination((p) => ({ ...p, pageSize: Number(v) }))
                         }>
-                            <SelectTrigger className="w-[80px] mr-2" size="sm">
+                            <SelectTrigger className="w-[80px] mr-2 cursor-pointer" size="sm">
                                 <SelectValue placeholder="每页条数" />
                             </SelectTrigger>
                             <SelectContent>
@@ -310,16 +311,18 @@ export default function PoolTablePage() {
                         size="sm"
                         onClick={() => table.previousPage()}
                         disabled={!table.getCanPreviousPage()}
+                        className="cursor-pointer"
                     >
-                        上一页
+                        Previous
                     </Button>
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={() => table.nextPage()}
                         disabled={!table.getCanNextPage()}
+                        className="cursor-pointer"
                     >
-                        下一页
+                        Next
                     </Button>
                 </div>
             </div>

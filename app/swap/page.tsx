@@ -84,6 +84,7 @@ export default function PositionTable() {
                     status: formatPositionStatus(position.liquidity.toString(), position.tokensOwed0.toString(), position.tokensOwed1.toString()), // 根据实际情况判断状态(添加了流动性就是Active, remove后可以改为Pending, Collect操作后变为Closed)
                 }));
 
+                console.log('[1] formattedPositions:', formattedPositions);
                 setPositions(formattedPositions);
 
                 // 收集代币地址以获取符号
@@ -246,9 +247,9 @@ export default function PositionTable() {
     return (
         <div className="p-6 space-y-6">
             {/* title信息 */}
-            <div className="flex items-center justify-between">
+            {/* <div className="flex items-center justify-between">
                 <div className="text-xl font-bold px-4">Your Positions</div>
-            </div>
+            </div> */}
 
             {/* 头寸表格 */}
             <Card>
@@ -298,6 +299,7 @@ export default function PositionTable() {
                             <Table className='mt-4'>
                                 <TableHeader>
                                     <TableRow>
+                                        <TableHead className='font-bold'>Position ID</TableHead>
                                         <TableHead className='font-bold'>Token Pair</TableHead>
                                         <TableHead className='font-bold'>Fee Tier</TableHead>
                                         <TableHead className='font-bold'>Price Range</TableHead>
@@ -310,6 +312,9 @@ export default function PositionTable() {
                                 <TableBody>
                                     {currentPositions.map((position) => (
                                         <TableRow key={position.id}>
+                                            <TableCell className="font-medium">
+                                                {position.id}
+                                            </TableCell>
                                             <TableCell className="font-medium">
                                                 {getTokenSymbol(position.token0)} / {getTokenSymbol(position.token1)}
                                             </TableCell>
@@ -341,7 +346,7 @@ export default function PositionTable() {
                                                         <div>{getTokenSymbol(position.token1)}:  <span className="pl-2">{formatTokenAmount(position.tokensOwed1)}</span></div>
                                                     </div>
                                                 ) : (
-                                                    <div className="text-sm text-gray-500 py-2">No pending fees</div>
+                                                    <div className="text-sm text-gray-500 py-2">0</div>
                                                 )}
                                             </TableCell>
                                             <TableCell>
