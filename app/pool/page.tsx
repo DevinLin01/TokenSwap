@@ -1,63 +1,28 @@
 'use client'
 
-import * as React from 'react'
+import React, { useState, useEffect } from 'react'
 import { MoreHorizontal, ArrowUpDown, SquareX } from "lucide-react"
 import { useReadContract } from 'wagmi'
 import poolManagerAbi from '../../contracts/abi/PoolManager.json'
-// import AddPool from '../components/poolManager/AddPool'
 // 在组件中添加Suspense组件以处理加载状态
 import { Suspense } from 'react';
 const AddPool = React.lazy(() => import('../components/poolManager/AddPool'));
 import MiniPriceChart from '../components/common/MiniPriceChart'
-
-import {
-    useReactTable,
-    getCoreRowModel,
-    getFilteredRowModel,
-    getPaginationRowModel,
-    ColumnDef,
-    flexRender,
-} from '@tanstack/react-table'
+import { useReactTable, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, ColumnDef, flexRender } from '@tanstack/react-table'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from "@/components/ui/badge"
-import {
-    Select,
-    SelectContent,
-    SelectGroup,
-    SelectItem,
-    SelectLabel,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table'
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-    priceToTick,
-    tickToPrice,
-    alignToSpacing,
-    priceToSqrtPriceX96,
-    getTickSpacing,
-    getFeeTier
-} from '../utils/tick_utilsx';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from '@/components/ui/table'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, } from "@/components/ui/dropdown-menu"
+import { priceToTick, tickToPrice, alignToSpacing, priceToSqrtPriceX96, getTickSpacing, getFeeTier } from '../utils/tick_utilsx';
 import { formatAddress } from '../utils/tools';
+import { useTokensInfo } from '../hooks/useTokensInfo'
+import { TokenInfo } from '../types'
+import { useTokenStore } from '../stores/tokenStore'
 
 
-// 1️⃣ 模拟数据
+// 1️⃣ Pool类型
 type Pool = {
     poolId: string
     token0: string
@@ -69,79 +34,92 @@ type Pool = {
 }
 
 
-// 2️⃣ 定义表头
-const columns: ColumnDef<Pool>[] = [
-    {
-        accessorKey: 'poolId',
-        header: 'Pool ID',
-        cell: ({ row }) => <div>{formatAddress(row.getValue('poolId'))}</div>,
-    },
-    {
-        accessorKey: 'token0',
-        header: 'Token0',
-        // 使 token0 字体加粗,省略显示address, 例如: 0x1234...5678
-        cell: ({ row }) => <div className="font-medium">{formatAddress(row.getValue('token0'))}</div>,
-    },
-    {
-        accessorKey: 'token1',
-        header: 'Token1',
-        // 使 token1 字体加粗,省略显示address, 例如: 0x1234...5678
-        cell: ({ row }) => <div className="font-medium">{formatAddress(row.getValue('token1'))}</div>,
-    },
-    {
-        accessorKey: 'currentPrice',
-        header: 'Current Price',
-        cell: ({ row }) => <div className="font-medium">{row.getValue('currentPrice')}</div>,
-    },
-    {
-        accessorKey: 'priceRange',
-        header: 'Price Range',
-        cell: ({ row }) => <div>{row.getValue('priceRange')}</div>,
-    },
-    {
-        accessorKey: 'liquidity',
-        header: 'Liquidity',
-        cell: ({ row }) => <div>{row.getValue('liquidity')}</div>,
-    },
-    {
-        accessorKey: 'fee',
-        header: 'Fee (%)',
-        cell: ({ row }) => <div>{row.getValue('fee') as number > 3000 ? <Badge variant="secondary" className="bg-red-100 text-red-700">
-            {getFeeTier(row.getValue('fee'))}
-        </Badge> : <Badge variant="secondary" className="bg-green-100 text-green-700">
-            {getFeeTier(row.getValue('fee'))}
-        </Badge>}</div>,
-    },
-    // ✅ 新增：价格曲线列
-    {
-        accessorKey: 'priceChart',
-        header: 'Price Chart',
-        cell: ({ row }) => {
-            // 根据价格变化生成趋势
-            const generateTrend = (): 'up' | 'down' | 'neutral' => {
-                const random = Math.random();
-                if (random > 0.6) return 'up';
-                if (random < 0.4) return 'down';
-                return 'neutral';
-            };
-
-            return (
-                <div>
-                    <MiniPriceChart trend={generateTrend()} />
-                </div>
-            );
-        },
-    },
-]
 
 export default function PoolManager() {
-    const [filter, setFilter] = React.useState('')
-    const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
+    const [filter, setFilter] = useState('')
+    const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
     // 添加状态来存储处理后的合约数据
-    const [contractPools, setContractPools] = React.useState<Pool[]>([])
-    const [showAddPool, setShowAddPool] = React.useState(false)
-    // 1. 添加刷新列表的状态触发器
-    const [refreshTrigger, setRefreshTrigger] = React.useState(0);
+    const [contractPools, setContractPools] = useState<Pool[]>([])
+    const [showAddPool, setShowAddPool] = useState(false)
+    // 新增：存储唯一的token地址
+    const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([])
+    // 添加刷新列表的状态触发器
+    const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+    // 2️⃣ 定义表头
+    const columns: ColumnDef<Pool>[] = [
+        {
+            accessorKey: 'poolId',
+            header: 'Pool ID',
+            cell: ({ row }) => <div>{formatAddress(row.getValue('poolId'))}</div>,
+        },
+        {
+            accessorKey: 'token0',
+            header: 'Token0',
+            // 使 token0 字体加粗,省略显示address, 例如: 0x1234...5678
+            cell: ({ row }) => <div className="font-medium">
+                <p>{getTokenSymbol(row.getValue('token0'))}</p>
+                <span className="text-xs text-gray-500">
+                    {formatAddress(row.getValue('token0'))}
+                </span>
+            </div>,
+        },
+        {
+            accessorKey: 'token1',
+            header: 'Token1',
+            // 使 token1 字体加粗,省略显示address, 例如: 0x1234...5678
+            cell: ({ row }) => <div className="font-medium">
+                <p>{getTokenSymbol(row.getValue('token1'))}</p>
+                <span className="text-xs text-gray-500">
+                    {formatAddress(row.getValue('token1'))}
+                </span>
+            </div>,
+        },
+        {
+            accessorKey: 'currentPrice',
+            header: 'Current Price',
+            cell: ({ row }) => <div className="font-medium">{row.getValue('currentPrice')}</div>,
+        },
+        {
+            accessorKey: 'priceRange',
+            header: 'Price Range',
+            cell: ({ row }) => <div>{row.getValue('priceRange')}</div>,
+        },
+        {
+            accessorKey: 'liquidity',
+            header: 'Liquidity',
+            cell: ({ row }) => <div>{row.getValue('liquidity')}</div>,
+        },
+        {
+            accessorKey: 'fee',
+            header: 'Fee (%)',
+            cell: ({ row }) => <div>{row.getValue('fee') as number > 3000 ? <Badge variant="secondary" className="bg-red-100 text-red-700">
+                {getFeeTier(row.getValue('fee'))}
+            </Badge> : <Badge variant="secondary" className="bg-green-100 text-green-700">
+                {getFeeTier(row.getValue('fee'))}
+            </Badge>}</div>,
+        },
+        // ✅ 新增：价格曲线列
+        {
+            accessorKey: 'priceChart',
+            header: 'Price Chart',
+            cell: ({ row }) => {
+                // 根据价格变化生成趋势
+                const generateTrend = (): 'up' | 'down' | 'neutral' => {
+                    const random = Math.random();
+                    if (random > 0.6) return 'up';
+                    if (random < 0.4) return 'down';
+                    return 'neutral';
+                };
+
+                return (
+                    <div>
+                        <MiniPriceChart trend={generateTrend()} />
+                    </div>
+                );
+            },
+        },
+    ]
 
     // 2. 修改useReadContract调用，添加refreshTrigger依赖
     const { data: pools, isLoading, refetch } = useReadContract({
@@ -152,20 +130,16 @@ export default function PoolManager() {
             refetchInterval: refreshTrigger > 0 ? undefined : 10000, // 可选：成功后停止自动刷新
         },
     });
-
-    console.log('Reading pools from contract...', pools);
-
     // 3. 创建刷新列表的函数
     const handleRefreshPools = () => {
         setShowAddPool(false); // 关闭弹窗
         setRefreshTrigger(prev => prev + 1); // 触发重新渲染
         refetch(); // 立即重新获取数据
     };
-    // 处理合约Pools数据
-    React.useEffect(() => {
+    // 4.处理合约Pools数据
+    useEffect(() => {
         if (pools && Array.isArray(pools)) {
             console.log('Pools from contract:', pools)
-            // 假设合约返回的数据格式需要转换
             // 这里需要根据实际的合约返回结构进行适配
             const processedPools: Pool[] = pools.map((pool: any, index: number) => ({
                 poolId: pool.pool || 'Unknown',
@@ -198,14 +172,56 @@ export default function PoolManager() {
         getPaginationRowModel: getPaginationRowModel(),
     })
 
+    type Pair = {
+        token0: string;
+        token1: string;
+    }
+
     // 读取getPairs函数
-    const { data: pairs, isLoading: pairsLoading } = useReadContract({
-        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`, 
+    const { data: pairs } = useReadContract({
+        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
         abi: poolManagerAbi,
         functionName: 'getPairs',
     });
 
     console.log('现有Pairs数据:', pairs);
+
+    // 存储所有唯一的token地址
+    useEffect(() => {
+        if (pairs && Array.isArray(pairs)) {
+            const tokens = new Set<string>();
+            pairs.forEach((pair: Pair) => {
+                tokens.add(pair.token0);
+                tokens.add(pair.token1);
+            });
+            setUniqueTokenAddresses(Array.from(tokens));
+        }
+    }, [pairs])
+
+    // 使用zustand状态管理代币信息
+    const { tokens: store_tokens, isLoading: isTokensLoading, setTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
+    // 使用自定义hook获取代币信息
+    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
+
+    useEffect(() => {
+        if (uniTokens.length === 0) {
+            return;
+        }
+        const tokenInfo: Record<string, TokenInfo> = {};
+
+        uniTokens.forEach(token => {
+            if (token && token.address) {
+                const lowerAddr = token.address.toLowerCase();
+                tokenInfo[lowerAddr] = {
+                    address: token.address,
+                    name: token.name || '',
+                    symbol: token.symbol || '',
+                    decimals: token.decimals || 18,
+                };
+            }
+        });
+        setTokens(tokenInfo);
+    }, [uniTokens, setTokens]);
 
     return (
         <div className="p-6 space-y-6">

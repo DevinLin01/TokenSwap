@@ -20,6 +20,8 @@ import POOL_MANAGER_ABI from '../../../contracts/abi/PoolManager.json';
 import { PoolInfo, AddLiquidityForm, TokenInfo, PoolGroup } from '../../types/index';
 import { useTokensInfo } from '../../hooks/useTokensInfo';
 import { formatAddress } from '../../utils/tools';
+import { useTokenStore } from '../../stores/tokenStore';
+
 
 // 合约地址和 ABI
 const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER || '';
@@ -39,7 +41,6 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     });
     const [pools, setPools] = useState<PoolInfo[]>([]);
     const [poolGroups, setPoolGroups] = useState<PoolGroup[]>([]);
-    const [tokens, setTokens] = useState<Record<string, TokenInfo>>({});
     const [isLoadingPools, setIsLoadingPools] = useState(false);
     const [isLoadingTokens, setIsLoadingTokens] = useState(false);
     const [mintHash, setMintHash] = useState<`0x${string}` | null>(null);
@@ -50,6 +51,9 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     const [selectedTokenPair, setSelectedTokenPair] = useState<string>('');
     const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([]);
 
+    const {tokens, setTokens: setGlobalTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
+
+    console.log("1111. 从全局获取tokens信息", tokens)
     // 获取池子列表
     const { data: poolsData, isLoading: isPoolsLoading } = useReadContract({
         address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
@@ -97,11 +101,9 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         }
     }, [poolsData]);
 
-    // 使用自定义hook获取代币信息(直接从store中获取，不要重复操作了，一会修改代码)
+    // 使用自定义hook获取代币信息
     const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
-    console.log('[222] uniTokens:', uniTokens);
 
-    // 1
     // 1. 设置 uniqueTokenAddresses
     useEffect(() => {
         if (!pairsData || pools.length === 0) return;
@@ -117,15 +119,11 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         console.log('[3] Set uniqueTokenAddresses:', addresses);
     }, [pairsData, pools]);
 
-    //2
     // 2. 当 uniTokens 更新时设置 tokens
     useEffect(() => {
         if (uniTokens.length === 0) {
-            console.log('[4] uniTokens is empty, skipping');
             return;
         }
-
-        console.log('[4] Processing uniTokens:', uniTokens);
 
         const tokenInfo: Record<string, TokenInfo> = {};
 
@@ -140,9 +138,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                 };
             }
         });
-
-        console.log('[56] Setting tokens:', tokenInfo);
-        setTokens(tokenInfo);
+        setGlobalTokens(tokenInfo);
     }, [uniTokens]); // 关键：监听 uniTokens 的变化
 
     // 获取选中的池子信息
@@ -190,15 +186,6 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     });
     // 调用合约写入函数
     const { writeContract, data: writeData, isPending: isWritePending } = useWriteContract();
-
-    // 根据地址获取代币小数位的函数
-    const getTokenDecimals = (address: string): number => {
-        if (address === '0x0000000000000000000000000000000000000000') {
-            return 18; // ETH decimals
-        }
-        const token = tokens[address.toLowerCase()];
-        return token ? token.decimals : 18;
-    };
 
     // 检查授权状态
     const { data: allowanceData } = useReadContracts({
@@ -370,24 +357,6 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         if (selectedPool && (field === 'amount0' || field === 'amount1')) {
             calculateOtherAmount(field, value);
         }
-    };
-
-    // 根据地址获取代币符号的函数
-    const getTokenSymbol = (address: string): string => {
-        if (address === '0x0000000000000000000000000000000000000000') {
-            return 'ETH';
-        }
-        const token = tokens[address.toLowerCase()];
-        return token ? token.symbol : `${address.slice(0, 6)}...${address.slice(-4)}`;
-    };
-
-    // 根据地址获取代币名称的函数
-    const getTokenName = (address: string): string => {
-        if (address === '0x0000000000000000000000000000000000000000') {
-            return 'Ethereum';
-        }
-        const token = tokens[address.toLowerCase()];
-        return token ? token.name : 'Unknown Token';
     };
 
     // 创建 Uniswap Token 对象 --> chainId = 1这里写死了chainId，需要改成动态获取当前区块链id --> getCurrentChainId()

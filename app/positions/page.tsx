@@ -23,15 +23,12 @@ export default function PositionTable() {
     const [positions, setPositions] = useState<PositionInfo[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
-    const [tokenSymbols, setTokenSymbols] = useState<Record<string, string>>({});
     // 添加状态变量存储交易哈希
     const [removeLiquidityHash, setRemoveLiquidityHash] = useState<`0x${string}` | null>(null);
     const [collectFeesHash, setCollectFeesHash] = useState<`0x${string}` | null>(null);
     const itemsPerPage = 10;
     const [currentOperation, setCurrentOperation] = useState<'remove' | 'collect' | null>(null);
     const [showAddPool, setShowAddPool] = useState(false)
-    // const [tokenInfo, SetTokenInfo] = useState<Record<string, TokenInfo>>({});
-    const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([]);
 
     // 从 store 中获取状态和方法
     const { tokens: store_tokens, isLoading: isTokensLoading, setTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
@@ -89,27 +86,8 @@ export default function PositionTable() {
                     feeGrowthInside1LastX128: position.feeGrowthInside1LastX128.toString(),
                     status: formatPositionStatus(position.liquidity.toString(), position.tokensOwed0.toString(), position.tokensOwed1.toString()), // 根据实际情况判断状态(添加了流动性就是Active, remove后可以改为Pending, Collect操作后变为Closed)
                 }));
-
                 console.log('[1] formattedPositions:', formattedPositions);
                 setPositions(formattedPositions);
-
-                // 收集代币地址以获取符号
-                const tokens = new Set<string>();
-                formattedPositions.forEach(position => {
-                    tokens.add(position.token0);
-                    tokens.add(position.token1);
-                });
-
-                const addresses = Array.from(tokens).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
-                setUniqueTokenAddresses(addresses);
-
-                // 这里应该调用代币合约获取符号，暂时使用简化版本
-                const symbols: Record<string, string> = {};
-                Array.from(tokens).forEach(token => {
-                    symbols[token] = `${token.slice(0, 6)}...${token.slice(-4)}`;
-                });
-                setTokenSymbols(symbols);
-
             } catch (error) {
                 console.error('Error processing positions:', error);
             } finally {
@@ -147,30 +125,6 @@ export default function PositionTable() {
             refetchPositions();
         }
     }, [isRemoveSuccess, isCollectSuccess]);
-
-    // 使用自定义hook获取代币信息
-    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
-    useEffect(() => {
-        if (uniTokens.length === 0) {
-            return;
-        }
-        const tokenInfo: Record<string, TokenInfo> = {};
-
-        uniTokens.forEach(token => {
-            if (token && token.address) {
-                const lowerAddr = token.address.toLowerCase();
-                tokenInfo[lowerAddr] = {
-                    address: token.address,
-                    name: token.name || '',
-                    symbol: token.symbol || '',
-                    decimals: token.decimals || 18,
-                };
-            }
-        });
-        // SetTokenInfo(tokenInfo);
-        // store 中设置代币信息
-        setTokens(tokenInfo);
-    }, [uniTokens, setTokens]); // 关键：监听 uniTokens 的变化
 
     // 统计不同状态的头寸数量
     const activePositions = positions.filter(p => p.status === 'Active').length;
@@ -210,7 +164,7 @@ export default function PositionTable() {
 
     // 获取代币符号
     const formatTokenSymbol = (address: string): string => {
-        return tokenSymbols[address] || `${address.slice(0, 6)}...${address.slice(-4)}`;
+        return `${address.slice(0, 6)}...${address.slice(-4)}`;
     };
 
     // 格式化费率显示
