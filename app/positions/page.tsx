@@ -7,12 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Loader2, Trash2, Download, SquareX, HandCoins } from 'lucide-react';
+import { Loader2, Trash2, CircleCheckBig, SquareX, HandCoins, Flame, Loader } from 'lucide-react';
 import { formatUnits } from 'viem';
 import POSITION_MANAGER_ABI from '../../contracts/abi/PositionManager.json';
-import { PositionInfo } from '../types/index';
+import { PositionInfo, TokenInfo } from '../types/index';
 import { Suspense } from 'react';
 const AddLiquidity = React.lazy(() => import('../components/positionManager/AddLiquidity'));
+import { useTokensInfo } from '../hooks/useTokensInfo';
+import { useTokenStore } from '../stores/tokenStore';
 
 const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER || '';
 
@@ -27,8 +29,12 @@ export default function PositionTable() {
     const [collectFeesHash, setCollectFeesHash] = useState<`0x${string}` | null>(null);
     const itemsPerPage = 10;
     const [currentOperation, setCurrentOperation] = useState<'remove' | 'collect' | null>(null);
-    const [showAddPool, setShowAddPool] = React.useState(false)
+    const [showAddPool, setShowAddPool] = useState(false)
+    // const [tokenInfo, SetTokenInfo] = useState<Record<string, TokenInfo>>({});
+    const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([]);
 
+    // 从 store 中获取状态和方法
+    const { tokens: store_tokens, isLoading: isTokensLoading, setTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
 
     const { writeContract, data: writeData } = useWriteContract();
 
@@ -94,6 +100,9 @@ export default function PositionTable() {
                     tokens.add(position.token1);
                 });
 
+                const addresses = Array.from(tokens).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
+                setUniqueTokenAddresses(addresses);
+
                 // 这里应该调用代币合约获取符号，暂时使用简化版本
                 const symbols: Record<string, string> = {};
                 Array.from(tokens).forEach(token => {
@@ -139,6 +148,30 @@ export default function PositionTable() {
         }
     }, [isRemoveSuccess, isCollectSuccess]);
 
+    // 使用自定义hook获取代币信息
+    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
+    useEffect(() => {
+        if (uniTokens.length === 0) {
+            return;
+        }
+        const tokenInfo: Record<string, TokenInfo> = {};
+
+        uniTokens.forEach(token => {
+            if (token && token.address) {
+                const lowerAddr = token.address.toLowerCase();
+                tokenInfo[lowerAddr] = {
+                    address: token.address,
+                    name: token.name || '',
+                    symbol: token.symbol || '',
+                    decimals: token.decimals || 18,
+                };
+            }
+        });
+        // SetTokenInfo(tokenInfo);
+        // store 中设置代币信息
+        setTokens(tokenInfo);
+    }, [uniTokens, setTokens]); // 关键：监听 uniTokens 的变化
+
     // 统计不同状态的头寸数量
     const activePositions = positions.filter(p => p.status === 'Active').length;
     const pendingPositions = positions.filter(p => p.status === 'Pending').length;
@@ -176,7 +209,7 @@ export default function PositionTable() {
     };
 
     // 获取代币符号
-    const getTokenSymbol = (address: string): string => {
+    const formatTokenSymbol = (address: string): string => {
         return tokenSymbols[address] || `${address.slice(0, 6)}...${address.slice(-4)}`;
     };
 
@@ -316,7 +349,8 @@ export default function PositionTable() {
                                                 {position.id}
                                             </TableCell>
                                             <TableCell className="font-medium">
-                                                {getTokenSymbol(position.token0)} / {getTokenSymbol(position.token1)}
+                                                <p>{getTokenSymbol(position.token0.toLowerCase())} / {getTokenSymbol(position.token1.toLowerCase())}</p>
+                                                <span className='text-muted-foreground text-xs'>{formatTokenSymbol(position.token0)} / {formatTokenSymbol(position.token1)}</span>
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant="secondary" className="bg-green-100 text-green-700">
@@ -336,14 +370,14 @@ export default function PositionTable() {
                                                             : (position.status === 'Pending' ? 'bg-yellow-100 text-yellow-700 border-yellow-200' : 'bg-gray-100 text-gray-700')
                                                     }
                                                 >
-                                                    {position.status}
+                                                    {position.status === 'Active' ? <Flame className="inline-block w-4 h-4 text-green-500 mr-1" /> : position.status === 'Pending' ? <Loader className="inline-block w-4 h-4 text-yellow-500 mr-1" /> : <CircleCheckBig className="inline-block w-4 h-4 text-gray-500 mr-1" />} {position.status}
                                                 </Badge>
                                             </TableCell>
                                             <TableCell>
                                                 {position.tokensOwed0 !== '0' || position.tokensOwed1 !== '0' ? (
                                                     <div className="text-sm text-gray-700 py-2">
-                                                        <div>{getTokenSymbol(position.token0)}:  <span className="pl-2">{formatTokenAmount(position.tokensOwed0)}</span></div>
-                                                        <div>{getTokenSymbol(position.token1)}:  <span className="pl-2">{formatTokenAmount(position.tokensOwed1)}</span></div>
+                                                        <div>{formatTokenAmount(position.tokensOwed0)}<span className="text-muted-foreground text-xs pl-2">{getTokenSymbol(position.token0.toLowerCase())}</span></div>
+                                                        <div>{formatTokenAmount(position.tokensOwed1)}<span className="text-muted-foreground text-xs pl-2">{getTokenSymbol(position.token1.toLowerCase())}</span></div>
                                                     </div>
                                                 ) : (
                                                     <div className="text-sm text-gray-500 py-2">0</div>

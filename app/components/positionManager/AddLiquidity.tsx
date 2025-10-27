@@ -18,12 +18,14 @@ import { Token, Price } from '@uniswap/sdk-core';
 import POSITION_MANAGER_ABI from '../../../contracts/abi/PositionManager.json';
 import POOL_MANAGER_ABI from '../../../contracts/abi/PoolManager.json';
 import { PoolInfo, AddLiquidityForm, TokenInfo, PoolGroup } from '../../types/index';
+import { useTokensInfo } from '../../hooks/useTokensInfo';
+import { formatAddress } from '../../utils/tools';
 
 // 合约地址和 ABI
 const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER || '';
 
 interface AddLiquidityProps {
-  onSuccess?: () => void;
+    onSuccess?: () => void;
 }
 export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     const { address, isConnected } = useAccount();
@@ -46,6 +48,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     const [currentStep, setCurrentStep] = useState<'idle' | 'approving' | 'minting'>('idle');
     const [approvalHashes, setApprovalHashes] = useState<`0x${string}`[]>([]);
     const [selectedTokenPair, setSelectedTokenPair] = useState<string>('');
+    const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([]);
 
     // 获取池子列表
     const { data: poolsData, isLoading: isPoolsLoading } = useReadContract({
@@ -94,53 +97,53 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         }
     }, [poolsData]);
 
-    // 获取代币信息
+    // 使用自定义hook获取代币信息(直接从store中获取，不要重复操作了，一会修改代码)
+    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
+    console.log('[222] uniTokens:', uniTokens);
+
+    // 1
+    // 1. 设置 uniqueTokenAddresses
     useEffect(() => {
-        const fetchTokenInfo = async () => {
-            if (!pairsData || pools.length === 0) return;
+        if (!pairsData || pools.length === 0) return;
 
-            setIsLoadingTokens(true);
-            try {
-                const tokenAddresses = new Set<string>();
+        const tokenAddresses = new Set<string>();
+        pools.forEach(pool => {
+            tokenAddresses.add(pool.token0);
+            tokenAddresses.add(pool.token1);
+        });
 
-                // 收集所有代币地址
-                pools.forEach(pool => {
-                    tokenAddresses.add(pool.token0);
-                    tokenAddresses.add(pool.token1);
-                });
-
-                // 过滤掉零地址（ETH） addresses=['0x....','0x....', '0x....',...]去重后的
-                const addresses = Array.from(tokenAddresses).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
-
-                console.log('[3] Fetching token info for addresses:', addresses);
-
-                // 批量获取代币信息
-                const tokenInfo: Record<string, TokenInfo> = {};
-
-                // 为未知代币添加默认信息（应该读取合约获取token的信息）
-                addresses.forEach(addr => {
-                    const lowerAddr = addr.toLowerCase();
-                    if (!tokenInfo[lowerAddr]) {
-                        tokenInfo[lowerAddr] = {
-                            address: addr,
-                            symbol: `${addr.slice(0, 6)}...${addr.slice(-4)}`,
-                            decimals: 18,
-                            name: 'Unknown Token'
-                        };
-                    }
-                });
-
-                console.log('[4] Token info:', tokenInfo);
-                setTokens(tokenInfo);
-            } catch (error) {
-                console.error('Failed to fetch token info:', error);
-            } finally {
-                setIsLoadingTokens(false);
-            }
-        };
-
-        fetchTokenInfo();
+        const addresses = Array.from(tokenAddresses).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
+        setUniqueTokenAddresses(addresses);
+        console.log('[3] Set uniqueTokenAddresses:', addresses);
     }, [pairsData, pools]);
+
+    //2
+    // 2. 当 uniTokens 更新时设置 tokens
+    useEffect(() => {
+        if (uniTokens.length === 0) {
+            console.log('[4] uniTokens is empty, skipping');
+            return;
+        }
+
+        console.log('[4] Processing uniTokens:', uniTokens);
+
+        const tokenInfo: Record<string, TokenInfo> = {};
+
+        uniTokens.forEach(token => {
+            if (token && token.address) {
+                const lowerAddr = token.address.toLowerCase();
+                tokenInfo[lowerAddr] = {
+                    address: token.address,
+                    name: token.name || '',
+                    symbol: token.symbol || '',
+                    decimals: token.decimals || 18,
+                };
+            }
+        });
+
+        console.log('[56] Setting tokens:', tokenInfo);
+        setTokens(tokenInfo);
+    }, [uniTokens]); // 关键：监听 uniTokens 的变化
 
     // 获取选中的池子信息
     const selectedPool = pools.find(pool => pool.pool === formData.poolIndex);
@@ -731,7 +734,8 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                     >
                                         <div className="flex items-center justify-between w-full">
                                             <span>
-                                                {getTokenSymbol(group.token0)} / {getTokenSymbol(group.token1)}
+                                                <span className='text-xs font-bold'>{getTokenSymbol(group.token0)} / {getTokenSymbol(group.token1)}</span>
+                                                <span className='text-xs text-muted-foreground pl-2'>({formatAddress(group.token0)} / {formatAddress(group.token1)})</span>
                                             </span>
                                             <div className="flex gap-1">
                                                 {group.pools.slice(0, 5).map(pool => (
@@ -849,7 +853,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                             </span>
                                         </Label>
                                         <div className="text-sm text-muted-foreground">
-                                            余额: {formatBalance(token0Balance)}
+                                            余额: {formatBalance(token0Balance)} <span className='text-xs text-muted-foreground'>{getTokenSymbol(formData.token0)}</span>
                                             <Button
                                                 type="button"
                                                 variant="link"
@@ -886,7 +890,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                             </span>
                                         </Label>
                                         <div className="text-sm text-muted-foreground">
-                                            余额: {formatBalance(token1Balance)}
+                                            余额: {formatBalance(token1Balance)} <span className='text-xs text-muted-foreground'>{getTokenSymbol(formData.token1)}</span>
                                             <Button
                                                 type="button"
                                                 variant="link"
