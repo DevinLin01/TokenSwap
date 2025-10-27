@@ -10,27 +10,33 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, Plus, AlertCircle, CheckCircle2, RotateCcw, AlertCircleIcon, MessagesSquare } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle2, RotateCcw, AlertCircleIcon, MessagesSquare } from 'lucide-react';
 import { parseUnits, formatUnits, maxUint256, erc20Abi } from 'viem';
 import JSBI from 'jsbi';
-import { TickMath, encodeSqrtRatioX96 } from '@uniswap/v3-sdk';
-import { Token, Price } from '@uniswap/sdk-core';
 import POSITION_MANAGER_ABI from '../../../contracts/abi/PositionManager.json';
 import POOL_MANAGER_ABI from '../../../contracts/abi/PoolManager.json';
-import { PoolInfo, AddLiquidityForm, TokenInfo, PoolGroup } from '../../types/index';
-import { useTokensInfo } from '../../hooks/useTokensInfo';
+import { PoolInfo, AddLiquidityForm, PoolGroup } from '../../types/index';
 import { formatAddress } from '../../utils/tools';
 import { useTokenStore } from '../../stores/tokenStore';
 
+// ======================== 常量定义 ========================
+const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER as `0x${string}`;
+const POOL_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`;
 
-// 合约地址和 ABI
-const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER || '';
+// ======================== 类型定义 ========================
+type OperationStep = 'idle' | 'approving' | 'minting';
 
 interface AddLiquidityProps {
     onSuccess?: () => void;
 }
+
+// ======================== 主组件 ========================
 export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
+    // -------------------- 1. Hooks 和基础状态 --------------------
     const { address, isConnected } = useAccount();
+    const { getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
+
+    // -------------------- 2. 表单状态 --------------------
     const [formData, setFormData] = useState<AddLiquidityForm>({
         token0: '',
         token1: '',
@@ -39,155 +45,46 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         amount1: '',
         recipient: address || ''
     });
+
+    // -------------------- 3. UI 状态 --------------------
+    const [selectedTokenPair, setSelectedTokenPair] = useState<string>('');
+    const [currentStep, setCurrentStep] = useState<OperationStep>('idle');
+    const [mintError, setMintError] = useState<string | null>(null);
+
+    // -------------------- 4. 池子数据状态 --------------------
     const [pools, setPools] = useState<PoolInfo[]>([]);
     const [poolGroups, setPoolGroups] = useState<PoolGroup[]>([]);
-    const [isLoadingPools, setIsLoadingPools] = useState(false);
-    const [isLoadingTokens, setIsLoadingTokens] = useState(false);
+
+    // -------------------- 5. 交易状态 --------------------
     const [mintHash, setMintHash] = useState<`0x${string}` | null>(null);
-    const [isMintLoading, setIsMintLoading] = useState(false);
-    const [mintError, setMintError] = useState<string | null>(null);
-    const [currentStep, setCurrentStep] = useState<'idle' | 'approving' | 'minting'>('idle');
     const [approvalHashes, setApprovalHashes] = useState<`0x${string}`[]>([]);
-    const [selectedTokenPair, setSelectedTokenPair] = useState<string>('');
-    const [uniqueTokenAddresses, setUniqueTokenAddresses] = useState<string[]>([]);
 
-    const {tokens, setTokens: setGlobalTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
+    // ==================== 数据获取 Hook ====================
 
-    console.log("1111. 从全局获取tokens信息", tokens)
-    // 获取池子列表
+    // 获取所有池子列表
     const { data: poolsData, isLoading: isPoolsLoading } = useReadContract({
-        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
+        address: POOL_MANAGER_ADDRESS,
         abi: POOL_MANAGER_ABI,
         functionName: 'getAllPools',
     });
 
-    // 获取交易对列表
-    const { data: pairsData } = useReadContract({
-        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
-        abi: POOL_MANAGER_ABI,
-        functionName: 'getPairs',
-    });
-
-    // 设置池子数据并分组
-    useEffect(() => {
-        if (poolsData) {
-            console.log('Fetched poolsData data:', poolsData);
-            const pools_ = poolsData as PoolInfo[];
-            setPools(pools_);
-
-            // 按交易对分组池子
-            const groups: Record<string, PoolInfo[]> = {};
-            pools_.forEach(pool => {
-                const key = `${pool.token0}-${pool.token1}`;
-                if (!groups[key]) {
-                    groups[key] = [];
-                }
-                groups[key].push(pool);
-            });
-
-            console.log('[1] 中间变量 Grouped pools:', groups);
-
-            // 转换为 PoolGroup 数组
-            const poolGroups_ = Object.entries(groups).map(([key, poolList]) => ({
-                token0: poolList[0].token0,
-                token1: poolList[0].token1,
-                pools: poolList.sort((a, b) => a.fee - b.fee) // 按费率排序
-            }));
-
-            console.log('[2] state变量 Pool groups:', poolGroups_);
-
-            setPoolGroups(poolGroups_);
-            setIsLoadingPools(false);
-        }
-    }, [poolsData]);
-
-    // 使用自定义hook获取代币信息
-    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
-
-    // 1. 设置 uniqueTokenAddresses
-    useEffect(() => {
-        if (!pairsData || pools.length === 0) return;
-
-        const tokenAddresses = new Set<string>();
-        pools.forEach(pool => {
-            tokenAddresses.add(pool.token0);
-            tokenAddresses.add(pool.token1);
-        });
-
-        const addresses = Array.from(tokenAddresses).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
-        setUniqueTokenAddresses(addresses);
-        console.log('[3] Set uniqueTokenAddresses:', addresses);
-    }, [pairsData, pools]);
-
-    // 2. 当 uniTokens 更新时设置 tokens
-    useEffect(() => {
-        if (uniTokens.length === 0) {
-            return;
-        }
-
-        const tokenInfo: Record<string, TokenInfo> = {};
-
-        uniTokens.forEach(token => {
-            if (token && token.address) {
-                const lowerAddr = token.address.toLowerCase();
-                tokenInfo[lowerAddr] = {
-                    address: token.address,
-                    name: token.name || '',
-                    symbol: token.symbol || '',
-                    decimals: token.decimals || 18,
-                };
-            }
-        });
-        setGlobalTokens(tokenInfo);
-    }, [uniTokens]); // 关键：监听 uniTokens 的变化
-
-    // 获取选中的池子信息
-    const selectedPool = pools.find(pool => pool.pool === formData.poolIndex);
-    console.log('[5] Selected pool:', selectedPool);
-
-    // 获取当前选中的交易对组 -->selectedTokenPair是state变量，用户选择交易对时会改变这个state，故selectedGroup也会跟着变化
-    const selectedGroup = poolGroups.find(group =>
-        `${group.token0}-${group.token1}` === selectedTokenPair
-    );
-    console.log('[6] Selected group:', selectedGroup);
-
-    // 当选择交易对时，自动设置 token0 和 token1 以及默认选择第一个池子
-    useEffect(() => {
-        if (selectedGroup) {
-            setFormData(prev => ({
-                ...prev,
-                token0: selectedGroup.token0,
-                token1: selectedGroup.token1,
-                poolIndex: selectedGroup.pools[0].pool //（默认选择第一个池子）
-            }));
-        }
-    }, [selectedGroup]);
-
-    // 当选择池子时，自动设置 token0 和 token1 （用户选择交易对时，已经默认选择第一个池子了，这里的代码应该是多余了）
-    useEffect(() => {
-        if (selectedPool) {
-            setFormData(prev => ({
-                ...prev,
-                token0: selectedPool.token0,
-                token1: selectedPool.token1
-            }));
-        }
-    }, [selectedPool]);
-
-    // 获取用户token0余额
+    // 获取用户 Token0 余额
     const { data: token0Balance } = useBalance({
         address,
-        token: formData.token0 && formData.token0 !== '0x0000000000000000000000000000000000000000' ? formData.token0 as `0x${string}` : undefined,
+        token: formData.token0 && formData.token0 !== '0x0000000000000000000000000000000000000000'
+            ? formData.token0 as `0x${string}`
+            : undefined,
     });
-    // 获取用户token1余额
+
+    // 获取用户 Token1 余额
     const { data: token1Balance } = useBalance({
         address,
-        token: formData.token1 && formData.token1 !== '0x0000000000000000000000000000000000000000' ? formData.token1 as `0x${string}` : undefined,
+        token: formData.token1 && formData.token1 !== '0x0000000000000000000000000000000000000000'
+            ? formData.token1 as `0x${string}`
+            : undefined,
     });
-    // 调用合约写入函数
-    const { writeContract, data: writeData, isPending: isWritePending } = useWriteContract();
 
-    // 检查授权状态
+    // 检查代币授权额度
     const { data: allowanceData } = useReadContracts({
         contracts: [
             {
@@ -210,106 +107,221 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         }
     });
 
-    console.log('[7] Allowance data:', allowanceData);
+    console.log('[888] allowanceData', allowanceData);
 
-    // 计算需要的授权额度(只要授权过一次就行了，一次授权就是最高额度授权了)
-    const needsApproval = {
-        token0: formData.token0 !== '0x0000000000000000000000000000000000000000' && formData.amount0 &&
-            allowanceData?.[0]?.result && allowanceData[0].result < parseUnits(formData.amount0, getTokenDecimals(formData.token0)),
-        token1: formData.token1 !== '0x0000000000000000000000000000000000000000' && formData.amount1 &&
-            allowanceData?.[1]?.result && allowanceData[1].result < parseUnits(formData.amount1, getTokenDecimals(formData.token1))
-    };
+    // 合约写入操作
+    const { writeContract, data: writeData, isPending: isWritePending } = useWriteContract();
 
-    console.log('[8] Needs approval:', needsApproval);
-
-    // 监听mint函数返回的状态对象
+    // 监听 Mint 交易状态
     const { isLoading: isTxLoading, isSuccess: isTxSuccess, error: txError } = useWaitForTransactionReceipt({
         hash: mintHash as `0x${string}`,
     });
 
-    // 监听approval函数授权write的状态对象
+    // 监听授权交易状态
     const { isLoading: isApprovalLoading, isSuccess: isApprovalSuccess } = useWaitForTransactionReceipt({
         hash: approvalHashes[approvalHashes.length - 1],
     });
 
-    // 监听写入结果
+    // ==================== 计算派生数据 ====================
+
+    // 当前选中的池子
+    const selectedPool = pools.find(pool => pool.pool === formData.poolIndex);
+
+    // 当前选中的交易对组
+    const selectedGroup = poolGroups.find(group =>
+        `${group.token0}-${group.token1}` === selectedTokenPair
+    );
+
+    // 计算是否需要授权，needsApproval为true时需要授权
+    const needsApproval = {
+        token0: formData.token0 !== '0x0000000000000000000000000000000000000000' &&
+            formData.amount0 &&
+            allowanceData?.[0]?.result !== undefined &&
+            allowanceData[0].result < parseUnits(formData.amount0, getTokenDecimals(formData.token0)),
+        token1: formData.token1 !== '0x0000000000000000000000000000000000000000' &&
+            formData.amount1 &&
+            allowanceData?.[1]?.result !== undefined &&
+            allowanceData[1].result < parseUnits(formData.amount1, getTokenDecimals(formData.token1))
+    };
+
+    // ==================== 副作用处理 ====================
+
+    // 【效果1】处理池子数据并分组
     useEffect(() => {
-        console.log('[9] Write data changed:', writeData, 'Current step:', currentStep);
-        if (writeData) {
-            if (currentStep === 'approving') {
-                setApprovalHashes(prev => [...prev, writeData]);
-            } else if (currentStep === 'minting') {
-                setMintHash(writeData);
-                setIsMintLoading(false);
-                setCurrentStep('idle');
+        if (!poolsData) return;
+
+        const pools_ = poolsData as PoolInfo[];
+        setPools(pools_);
+
+        // 按交易对分组
+        const groups: Record<string, PoolInfo[]> = {};
+        pools_.forEach(pool => {
+            const key = `${pool.token0}-${pool.token1}`;
+            if (!groups[key]) {
+                groups[key] = [];
             }
+            groups[key].push(pool);
+        });
+
+        // 转换为 PoolGroup 数组并按费率排序
+        const poolGroups_ = Object.entries(groups).map(([key, poolList]) => ({
+            token0: poolList[0].token0,
+            token1: poolList[0].token1,
+            pools: poolList.sort((a, b) => a.fee - b.fee)
+        }));
+
+        setPoolGroups(poolGroups_);
+    }, [poolsData]);
+
+    // 【效果2】选择交易对时，自动设置 token 和默认池子
+    useEffect(() => {
+        if (!selectedGroup) return;
+
+        setFormData(prev => ({
+            ...prev,
+            token0: selectedGroup.token0,
+            token1: selectedGroup.token1,
+            poolIndex: selectedGroup.pools[0].pool, // 默认选择第一个池子
+            amount0: '', // 清空输入
+            amount1: ''
+        }));
+    }, [selectedGroup]);
+
+    // 【效果3】监听写入操作结果
+    useEffect(() => {
+        if (!writeData) return;
+
+        if (currentStep === 'approving') {
+            setApprovalHashes(prev => [...prev, writeData]);
+        } else if (currentStep === 'minting') {
+            setMintHash(writeData);
+            setCurrentStep('idle');
         }
     }, [writeData, currentStep]);
 
-    // 当授权成功时，继续下一步
+    // 【效果4】授权成功后继续下一步
     useEffect(() => {
-        if (isApprovalSuccess && currentStep === 'approving') {
-            // 检查是否还有需要授权的代币
-            if (needsApproval.token0 || needsApproval.token1) {
-                // 继续授权下一个代币
-                handleAutoApprove();
-            } else {
-                // 所有授权完成，开始添加流动性
-                setCurrentStep('minting');
-                executeMint();
-            }
+        if (!isApprovalSuccess || currentStep !== 'approving') return;
+
+        // 检查是否还有需要授权的代币
+        if (needsApproval.token0 || needsApproval.token1) {
+            handleAutoApprove();
+        } else {
+            // 所有授权完成，开始添加流动性
+            setCurrentStep('minting');
+            executeMint();
         }
     }, [isApprovalSuccess, currentStep, needsApproval]);
 
-    // 监听添加流动性成功后调用回调函数
+    // 【效果5】添加流动性成功后回调
     useEffect(() => {
         if (isTxSuccess && onSuccess) {
             onSuccess();
         }
     }, [isTxSuccess, onSuccess]);
 
-    // 自动授权处理(首次授权需要在metamask钱包中确认)
-    const handleAutoApprove = useCallback(() => {
-        if (needsApproval.token0) {
-            // 授权 token0
-            writeContract({
-                address: formData.token0 as `0x${string}`,
-                abi: erc20Abi,
-                functionName: 'approve',
-                args: [
-                    POSITION_MANAGER_ADDRESS as `0x${string}`,
-                    maxUint256
-                ],
-            });
-        } else if (needsApproval.token1) {
-            // 授权 token1
-            writeContract({
-                address: formData.token1 as `0x${string}`,
-                abi: erc20Abi,
-                functionName: 'approve',
-                args: [
-                    POSITION_MANAGER_ADDRESS as `0x${string}`,
-                    maxUint256
-                ],
-            });
-        }
-    }, [needsApproval, formData.token0, formData.token1, writeContract]);
+    // ==================== 业务逻辑函数 ====================
 
-    // 执行添加流动性
+    // 【计算1】计算兑换比例
+    const calculateExchangeRate = useCallback((): { token0ToToken1: string, token1ToToken0: string } => {
+        if (!selectedPool || !selectedPool.sqrtPriceX96) {
+            return { token0ToToken1: '0', token1ToToken0: '0' };
+        }
+
+        try {
+            const sqrtPriceX96 = JSBI.BigInt(selectedPool.sqrtPriceX96.toString());
+
+            // 计算价格比例: price = (sqrtPriceX96 / 2^96) ^ 2
+            const price = JSBI.toNumber(sqrtPriceX96) ** 2 / (2 ** 192);
+
+            // 根据代币小数位数调整价格
+            const decimalsAdjustment = 10 ** (getTokenDecimals(selectedPool.token0) - getTokenDecimals(selectedPool.token1));
+            const token0ToToken1Price = price * decimalsAdjustment;
+            const token1ToToken0Price = 1 / token0ToToken1Price;
+
+            return {
+                token0ToToken1: token0ToToken1Price.toFixed(6),
+                token1ToToken0: token1ToToken0Price.toFixed(6)
+            };
+        } catch (error) {
+            console.error('计算兑换比例失败:', error);
+            return { token0ToToken1: '0', token1ToToken0: '0' };
+        }
+    }, [selectedPool, getTokenDecimals]);
+
+    const exchangeRates = calculateExchangeRate();
+
+    // 【计算2】根据一个代币数量计算另一个代币数量
+    const calculateOtherAmount = useCallback((changedField: 'amount0' | 'amount1', value: string) => {
+        if (!selectedPool || !value) return;
+
+        try {
+            const amount = parseFloat(value);
+            if (isNaN(amount) || amount <= 0) {
+                // 清空另一个输入框
+                setFormData(prev => ({
+                    ...prev,
+                    [changedField === 'amount0' ? 'amount1' : 'amount0']: ''
+                }));
+                return;
+            }
+
+            if (changedField === 'amount0') {
+                // 计算 token1 数量
+                const amount0JSBI = JSBI.BigInt(parseUnits(value, getTokenDecimals(selectedPool.token0)).toString());
+                const rateJSBI = JSBI.BigInt(Math.floor(parseFloat(exchangeRates.token0ToToken1) * 1e6));
+                const amount1JSBI = JSBI.divide(JSBI.multiply(amount0JSBI, rateJSBI), JSBI.BigInt(1e6));
+                const amount1 = formatUnits(BigInt(amount1JSBI.toString()), getTokenDecimals(selectedPool.token1));
+
+                setFormData(prev => ({
+                    ...prev,
+                    amount1: parseFloat(amount1).toFixed(6)
+                }));
+            } else {
+                // 计算 token0 数量
+                const amount1JSBI = JSBI.BigInt(parseUnits(value, getTokenDecimals(selectedPool.token1)).toString());
+                const rateJSBI = JSBI.BigInt(Math.floor(parseFloat(exchangeRates.token1ToToken0) * 1e6));
+                const amount0JSBI = JSBI.divide(JSBI.multiply(amount1JSBI, rateJSBI), JSBI.BigInt(1e6));
+                const amount0 = formatUnits(BigInt(amount0JSBI.toString()), getTokenDecimals(selectedPool.token0));
+
+                setFormData(prev => ({
+                    ...prev,
+                    amount0: parseFloat(amount0).toFixed(6)
+                }));
+            }
+        } catch (error) {
+            console.error('计算代币数量失败:', error);
+        }
+    }, [selectedPool, exchangeRates, getTokenDecimals]);
+
+    // 【计算3】将 tick 转换为价格
+    const tickToPrice = useCallback((tick: number): string => {
+        try {
+            const price = 1.0001 ** tick;
+            return price.toFixed(6);
+        } catch (error) {
+            console.error('Tick转价格失败:', error);
+            return '0';
+        }
+    }, []);
+
+    // ==================== 交易操作函数 ====================
+
+    // 【操作2】执行添加流动性
     const executeMint = useCallback(() => {
         if (!address || !formData.amount0 || !formData.amount1 || !selectedPool) return;
 
         const param = {
             token0: formData.token0 as `0x${string}`,
             token1: formData.token1 as `0x${string}`,
-            index: selectedPool.index, // 使用池子的 index 而不是 pool 地址
+            index: selectedPool.index,
             amount0Desired: parseUnits(formData.amount0, getTokenDecimals(formData.token0)),
             amount1Desired: parseUnits(formData.amount1, getTokenDecimals(formData.token1)),
             recipient: (formData.recipient || address) as `0x${string}`,
-            deadline: BigInt(Math.floor(Date.now() / 1000) + 60 * 20) // 20分钟  https://x.com/i/grok?conversation=1981276287672221709
+            deadline: BigInt(Math.floor(Date.now() / 1000) + 60 * 20) // 20分钟截止
         };
 
-        console.log('Add liquidity params:', param);
+        console.log('添加流动性参数:', param);
 
         try {
             writeContract({
@@ -319,20 +331,75 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                 args: [param]
             });
         } catch (error) {
-            console.error('Add liquidity failed:', error);
+            console.error('添加流动性失败:', error);
             setMintError('添加流动性失败');
-            setIsMintLoading(false);
             setCurrentStep('idle');
         }
-    }, [address, formData, selectedPool, writeContract]);
+    }, [address, formData, selectedPool, writeContract, getTokenDecimals]);
 
-    // 添加流动性交易 - 自动处理授权
+    // 【操作1】自动授权处理
+    const handleAutoApprove = useCallback(() => {
+        console.log('处理授权，当前状态:', { needsApproval, approvalHashes });
+
+        // 检查哪些代币需要授权但还没有对应的交易哈希
+        const tokensToApprove = [];
+        // 这里可以根据交易哈希判断是否已经发送了 token0 的授权
+        // 简单实现：假设还没有处理 token0
+        if (needsApproval.token0 && !approvalHashes.some(hash => true)) {
+            tokensToApprove.push({ token: 'token0', address: formData.token0 });
+        }
+
+        if (needsApproval.token1 && !approvalHashes.some(hash => true)) {
+            tokensToApprove.push({ token: 'token1', address: formData.token1 });
+        }
+
+        console.log('需要授权的代币:', tokensToApprove);
+
+        if (tokensToApprove.length === 0) {
+            console.log('所有代币都已授权，开始添加流动性');
+            setCurrentStep('minting');
+            executeMint();
+            return;
+        }
+
+        // 授权第一个需要授权的代币
+        const nextToken = tokensToApprove[0];
+        console.log(`授权 ${nextToken.token}: ${nextToken.address}`);
+
+        writeContract({
+            address: nextToken.address as `0x${string}`,
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [POSITION_MANAGER_ADDRESS, maxUint256],
+        });
+
+        // if (needsApproval.token0) {
+        //     writeContract({
+        //         address: formData.token0 as `0x${string}`,
+        //         abi: erc20Abi,
+        //         functionName: 'approve',
+        //         args: [POSITION_MANAGER_ADDRESS as `0x${string}`, maxUint256],
+        //     });
+        // } else if (needsApproval.token1) {
+        //     writeContract({
+        //         address: formData.token1 as `0x${string}`,
+        //         abi: erc20Abi,
+        //         functionName: 'approve',
+        //         args: [POSITION_MANAGER_ADDRESS as `0x${string}`, maxUint256],
+        //     });
+        // }
+    }, [needsApproval, formData.token0, formData.token1, writeContract, approvalHashes, executeMint]);
+
+
+
+    // 【操作3】主流程：添加流动性
     const handleAddLiquidity = async () => {
         if (!address || !formData.amount0 || !formData.amount1 || !selectedPool) {
             return;
         }
 
-        setIsMintLoading(true);
+        console.log('[999] 需要授权，开始处理授权', needsApproval.token0, needsApproval.token1);
+
         setMintError(null);
         setApprovalHashes([]);
 
@@ -346,7 +413,9 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         }
     };
 
-    // 输入框变化
+    // ==================== UI 交互函数 ====================
+
+    // 【交互1】输入框变化处理
     const handleInputChange = (field: keyof AddLiquidityForm, value: string) => {
         setFormData(prev => ({
             ...prev,
@@ -357,267 +426,25 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         if (selectedPool && (field === 'amount0' || field === 'amount1')) {
             calculateOtherAmount(field, value);
         }
+
+        // 重新选择费率时，清空输入框
+        if (field === 'poolIndex') {
+            setFormData(prev => ({
+                ...prev,
+                amount0: '',
+                amount1: ''
+            }));
+        }
     };
 
-    // 创建 Uniswap Token 对象 --> chainId = 1这里写死了chainId，需要改成动态获取当前区块链id --> getCurrentChainId()
-    // 这个是为了使用@uniswap/sdk-core来计算token价格比例，并无他用
-    const createToken = (address: string, chainId = 1): Token => {
-        return new Token(
-            chainId,
-            address,
-            getTokenDecimals(address),
-            getTokenSymbol(address),
-            getTokenName(address)
-        );
+    // 【交互2】设置最大金额
+    const handleSetMaxAmount = (field: 'amount0' | 'amount1', balance: any) => {
+        if (balance) {
+            handleInputChange(field, formatUnits(balance.value, balance.decimals));
+        }
     };
 
-    // 计算兑换比例 - 使用 JSBI 保证精度
-    // const calculateExchangeRate = useCallback((): { token0ToToken1: string, token1ToToken0: string } => {
-    //     if (!selectedPool || !selectedPool.sqrtPriceX96) return { token0ToToken1: '0', token1ToToken0: '0' };
-
-    //     try {
-    //         const token0 = createToken(selectedPool.token0);
-    //         const token1 = createToken(selectedPool.token1);
-
-    //         // 使用 JSBI 处理大数计算
-    //         const sqrtPriceX96 = JSBI.BigInt(selectedPool.sqrtPriceX96);
-    //         const Q96 = JSBI.exponentiate(JSBI.BigInt(2), JSBI.BigInt(96));
-
-    //         // 计算价格: price = (sqrtPriceX96 / Q96) ^ 2
-    //         const ratio = JSBI.divide(sqrtPriceX96, Q96);
-    //         const ratioSquared = JSBI.multiply(ratio, ratio);
-
-    //         // 调整小数位数差异
-    //         const decimalsDifference = JSBI.BigInt(10 ** Math.abs(token0.decimals - token1.decimals));
-
-    //         let price0, price1;
-
-    //         if (token0.decimals >= token1.decimals) {
-    //             price0 = JSBI.divide(ratioSquared, decimalsDifference);
-    //             price1 = JSBI.divide(decimalsDifference, ratioSquared);
-    //         } else {
-    //             price0 = JSBI.multiply(ratioSquared, decimalsDifference);
-    //             price1 = JSBI.divide(JSBI.BigInt(1), JSBI.multiply(ratioSquared, decimalsDifference));
-    //         }
-
-    //         // 转换为可读格式
-    //         const price0Number = Number(price0.toString()) / (10 ** (token1.decimals - token0.decimals));
-    //         const price1Number = Number(price1.toString()) / (10 ** (token0.decimals - token1.decimals));
-
-    //         return {
-    //             token0ToToken1: price0Number.toFixed(6),
-    //             token1ToToken0: price1Number.toFixed(6)
-    //         };
-    //     } catch (error) {
-    //         console.error('Error calculating exchange rate:', error);
-    //         return { token0ToToken1: '0', token1ToToken0: '0' };
-    //     }
-    // }, [selectedPool, tokens]);
-
-    // 计算兑换比例 - 使用 JSBI 保证精度
-    // const calculateExchangeRate = useCallback((): { token0ToToken1: string, token1ToToken0: string } => {
-    //     if (!selectedPool || !selectedPool.sqrtPriceX96) return { token0ToToken1: '0', token1ToToken0: '0' };
-
-    //     try {
-    //         const token0 = createToken(selectedPool.token0);
-    //         const token1 = createToken(selectedPool.token1);
-
-    //         // 确保 sqrtPriceX96 以字符串形式传递，避免数字精度丢失
-    //         const sqrtPriceX96Str = selectedPool.sqrtPriceX96.toString();
-    //         const sqrtPriceX96 = JSBI.BigInt(sqrtPriceX96Str);
-    //         const Q96 = JSBI.exponentiate(JSBI.BigInt(2), JSBI.BigInt(96));
-
-    //         // 计算价格: price = (sqrtPriceX96 / Q96) ^ 2
-    //         const ratio = JSBI.divide(sqrtPriceX96, Q96);
-    //         const ratioSquared = JSBI.multiply(ratio, ratio);
-
-    //         // 调整小数位数差异
-    //         const decimalsDiff = Math.abs(token0.decimals - token1.decimals);
-    //         const decimalsFactor = JSBI.BigInt(10 ** decimalsDiff);
-
-    //         let price0, price1;
-
-    //         if (token0.decimals >= token1.decimals) {
-    //             price0 = JSBI.divide(ratioSquared, decimalsFactor);
-    //             // 计算倒数价格
-    //             const price1Numerator = JSBI.multiply(decimalsFactor, Q96);
-    //             const price1Denominator = JSBI.multiply(sqrtPriceX96, sqrtPriceX96);
-    //             price1 = JSBI.divide(price1Numerator, price1Denominator);
-    //         } else {
-    //             price0 = JSBI.multiply(ratioSquared, decimalsFactor);
-    //             // 计算倒数价格
-    //             const price1Numerator = JSBI.BigInt(1);
-    //             const price1Denominator = JSBI.multiply(ratioSquared, decimalsFactor);
-    //             price1 = JSBI.divide(price1Numerator, price1Denominator);
-    //         }
-
-    //         // 转换为可读格式，使用更安全的方式处理大数
-    //         const formatPrice = (price: JSBI, decimals: number): string => {
-    //             try {
-    //                 // 将价格转换为浮点数，但使用更安全的方法
-    //                 const priceStr = price.toString();
-    //                 if (priceStr.length > 15) {
-    //                     // 对于非常大的数字，使用科学计数法或简化显示
-    //                     const num = Number(priceStr) / (10 ** decimals);
-    //                     return num.toExponential(6);
-    //                 } else {
-    //                     const num = Number(priceStr) / (10 ** decimals);
-    //                     return num.toFixed(6);
-    //                 }
-    //             } catch (error) {
-    //                 console.error('Error formatting price:', error);
-    //                 return '0';
-    //             }
-    //         };
-
-    //         return {
-    //             token0ToToken1: formatPrice(price0, token1.decimals - token0.decimals),
-    //             token1ToToken0: formatPrice(price1, token0.decimals - token1.decimals)
-    //         };
-    //     } catch (error) {
-    //         console.error('Error calculating exchange rate:', error);
-    //         return { token0ToToken1: '0', token1ToToken0: '0' };
-    //     }
-    // }, [selectedPool]);
-
-    // 计算兑换比例 - 使用 Uniswap SDK 方法
-    const calculateExchangeRate = useCallback((): { token0ToToken1: string, token1ToToken0: string } => {
-        if (!selectedPool || !selectedPool.sqrtPriceX96) return { token0ToToken1: '0', token1ToToken0: '0' };
-
-        try {
-            const token0 = createToken(selectedPool.token0);
-            const token1 = createToken(selectedPool.token1);
-
-            console.log('[10] Calculating exchange rate for tokens:', token0, token1);
-
-            // 使用 Uniswap SDK 的价格计算
-            const sqrtPriceX96 = JSBI.BigInt(selectedPool.sqrtPriceX96.toString());
-
-            // 计算价格比例
-            const price = JSBI.toNumber(sqrtPriceX96) ** 2 / (2 ** 192);
-
-            // 根据代币小数位数调整价格
-            const decimalsAdjustment = 10 ** (token0.decimals - token1.decimals);
-            const token0ToToken1Price = price * decimalsAdjustment;
-            const token1ToToken0Price = 1 / token0ToToken1Price;
-
-            return {
-                // 这里需要toFixed(6)来限制小数位数吗？会不会影响精度？
-                // 答案：不会影响精度，只是为了显示时限制小数位数
-                token0ToToken1: token0ToToken1Price.toFixed(6),
-                token1ToToken0: token1ToToken0Price.toFixed(6)
-            };
-        } catch (error) {
-            console.error('Error calculating exchange rate:', error);
-            return { token0ToToken1: '0', token1ToToken0: '0' };
-        }
-    }, [selectedPool]);
-
-    const exchangeRates = calculateExchangeRate();
-
-    // 计算另一个代币的数量 - 使用 JSBI 保证精度
-    const calculateOtherAmount = useCallback((changedField: 'amount0' | 'amount1', value: string) => {
-        if (!selectedPool || !value) return;
-
-        try {
-            if (changedField === 'amount0') {
-                // 计算 token1 数量
-                const amount0 = parseFloat(value);
-                if (!isNaN(amount0) && amount0 > 0) {
-                    // 使用 JSBI 进行精确计算
-                    const amount0JSBI = JSBI.BigInt(parseUnits(value, getTokenDecimals(selectedPool.token0)).toString());
-                    const rateJSBI = JSBI.BigInt(Math.floor(parseFloat(exchangeRates.token0ToToken1) * 1e6));
-
-                    const amount1JSBI = JSBI.divide(
-                        JSBI.multiply(amount0JSBI, rateJSBI),
-                        JSBI.BigInt(1e6)
-                    );
-
-                    const amount1 = formatUnits(BigInt(amount1JSBI.toString()), getTokenDecimals(selectedPool.token1));
-
-                    setFormData(prev => ({
-                        ...prev,
-                        amount1: parseFloat(amount1).toFixed(6)
-                    }));
-                } else {
-                    setFormData(prev => ({
-                        ...prev,
-                        amount1: ''
-                    }));
-                }
-            } else {
-                // 计算 token0 数量
-                const amount1 = parseFloat(value);
-                if (!isNaN(amount1) && amount1 > 0) {
-                    // 使用 JSBI 进行精确计算
-                    const amount1JSBI = JSBI.BigInt(parseUnits(value, getTokenDecimals(selectedPool.token1)).toString());
-                    const rateJSBI = JSBI.BigInt(Math.floor(parseFloat(exchangeRates.token1ToToken0) * 1e6));
-
-                    const amount0JSBI = JSBI.divide(
-                        JSBI.multiply(amount1JSBI, rateJSBI),
-                        JSBI.BigInt(1e6)
-                    );
-
-                    const amount0 = formatUnits(BigInt(amount0JSBI.toString()), getTokenDecimals(selectedPool.token0));
-
-                    setFormData(prev => ({
-                        ...prev,
-                        amount0: parseFloat(amount0).toFixed(6)
-                    }));
-                } else {
-                    setFormData(prev => ({
-                        ...prev,
-                        amount0: ''
-                    }));
-                }
-            }
-        } catch (error) {
-            console.error('Error calculating other amount:', error);
-        }
-    }, [selectedPool, calculateExchangeRate]);
-
-    // 将 tick 转换为实际价格 - 使用 JSBI 保证精度
-    // const tickToPrice = useCallback((tick: number, isToken0ToToken1 = true): string => {
-    //     try {
-    //         const sqrtPriceX96 = TickMath.getSqrtRatioAtTick(tick);
-    //         const sqrtPriceJSBI = JSBI.BigInt(sqrtPriceX96.toString());
-    //         const Q96 = JSBI.exponentiate(JSBI.BigInt(2), JSBI.BigInt(96));
-
-    //         // price = (sqrtPriceX96 / Q96) ^ 2
-    //         const ratio = JSBI.divide(sqrtPriceJSBI, Q96);
-    //         const price = JSBI.multiply(ratio, ratio);
-
-    //         if (isToken0ToToken1) {
-    //             return Number(price.toString()).toFixed(6);
-    //         } else {
-    //             const inversePrice = JSBI.divide(JSBI.BigInt(1), price);
-    //             return Number(inversePrice.toString()).toFixed(6);
-    //         }
-    //     } catch (error) {
-    //         console.error('Error converting tick to price:', error);
-    //         return '0';
-    //     }
-    // }, []);
-
-    // 将 tick 转换为实际价格 - 简化版本避免大数问题
-    const tickToPrice = useCallback((tick: number, isToken0ToToken1 = true): string => {
-        try {
-            // 直接使用 tick 计算价格，避免使用 JSBI 处理大数
-            const price = 1.0001 ** tick;
-
-            if (isToken0ToToken1) {
-                return price.toFixed(6);
-            } else {
-                return (1 / price).toFixed(6);
-            }
-        } catch (error) {
-            console.error('Error converting tick to price:', error);
-            return '0';
-        }
-    }, []);
-
-
-    // 重置表单
+    // 【交互3】重置表单
     const handleReset = () => {
         setFormData({
             token0: '',
@@ -634,35 +461,37 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         setApprovalHashes([]);
     };
 
-    // 格式化balance显示
+    // ==================== 辅助函数 ====================
+
+    // 格式化余额显示
     const formatBalance = (balance: any) => {
         return balance ? parseFloat(formatUnits(balance.value, balance.decimals)).toFixed(6) : '0';
     };
 
-    // 获取当前操作状态文本(用于显示“添加流动性”按钮的文本，根据不同状态来展示不同的文字)
+    // 获取当前操作状态文本
     const getOperationText = () => {
         if (currentStep === 'approving') {
             const approvedCount = approvalHashes.length;
             const totalToApprove = (needsApproval.token0 ? 1 : 0) + (needsApproval.token1 ? 1 : 0);
-            return `授权代币中... (${approvedCount}/${totalToApprove})`;
-        } else if (currentStep === 'minting') {
-            return '添加流动性中...';
-        } else if (isMintLoading || isWritePending) {
-            return '确认中...';
+            return `Authorizing Tokens... (${approvedCount}/${totalToApprove})`;
         }
-        return '添加流动性';
+        if (currentStep === 'minting') return 'Adding Liquidity...';
+        if (isWritePending) return 'Confirming...';
+        return 'Add Liquidity';
     };
 
+    // ==================== 渲染逻辑 ====================
+
+    // 未连接钱包提示
     if (!isConnected) {
         return (
             <Card className="w-full max-w-2xl mx-auto">
                 <CardHeader>
                     <CardTitle>提示：</CardTitle>
                     <CardDescription>
-                        {/* 连接钱包以添加流动性 */}
                         <Alert variant="destructive">
                             <AlertCircleIcon />
-                            <AlertTitle>当前钱包未连接！请先连接钱包！</AlertTitle>
+                            <AlertTitle>当前钱包未连接，请先连接钱包！</AlertTitle>
                         </Alert>
                     </CardDescription>
                 </CardHeader>
@@ -670,46 +499,52 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
         );
     }
 
+    // 主界面
     return (
         <div className="w-full max-w-2xl mx-auto space-y-6">
             <Card>
-                <CardHeader >
+                <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <MessagesSquare className="h-6 w-6" />
-                        操作指引
+                        Add Liquidity
                     </CardTitle>
                     <CardDescription>
-                        请先选择交易对已进行后续添加流动性操作！
+                        Please select the token pair first, then enter the amount of tokens you want to add liquidity.
                     </CardDescription>
                 </CardHeader>
+
                 <CardContent className="space-y-6">
-                    {/* 交易对选择 */}
+                    {/* ========== 步骤1：选择交易对 ========== */}
                     <div className="space-y-2">
-                        <Label htmlFor="tokenPair">选择交易对</Label>
+                        <Label htmlFor="tokenPair">Select Token Pair</Label>
                         <Select
                             value={selectedTokenPair}
                             onValueChange={setSelectedTokenPair}
-                            disabled={isLoadingPools || isLoadingTokens}
+                            disabled={isPoolsLoading}
                         >
                             <SelectTrigger className="w-full cursor-pointer">
-                                <SelectValue placeholder="请选择......" />
+                                <SelectValue placeholder="Please select a token pair..." />
                             </SelectTrigger>
                             <SelectContent>
                                 {poolGroups.map(group => (
                                     <SelectItem
-                                        key={`${group.token0}-${group.token1}-${group.pools[0].fee}`}  // 组合多个属性确保唯一性
+                                        key={`${group.token0}-${group.token1}`}
                                         value={`${group.token0}-${group.token1}`}
                                         className='cursor-pointer'
                                     >
                                         <div className="flex items-center justify-between w-full">
                                             <span>
-                                                <span className='text-xs font-bold'>{getTokenSymbol(group.token0)} / {getTokenSymbol(group.token1)}</span>
-                                                <span className='text-xs text-muted-foreground pl-2'>({formatAddress(group.token0)} / {formatAddress(group.token1)})</span>
+                                                <span className='text-xs font-bold'>
+                                                    {getTokenSymbol(group.token0)} / {getTokenSymbol(group.token1)}
+                                                </span>
+                                                <span className='text-xs text-muted-foreground pl-2'>
+                                                    ({formatAddress(group.token0)} / {formatAddress(group.token1)})
+                                                </span>
                                             </span>
                                             <div className="flex gap-1">
                                                 {group.pools.slice(0, 5).map(pool => (
                                                     <Badge
-                                                        key={`${pool.pool}-${pool.fee}`}  // 使用池子地址和费率组合作为唯一key
+                                                        key={pool.pool}
                                                         variant="secondary"
                                                         className="bg-green-100 text-green-700 text-xs ml-2"
                                                     >
@@ -725,25 +560,24 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                         </div>
                                     </SelectItem>
                                 ))}
-
                             </SelectContent>
                         </Select>
-                        {(isLoadingPools || isLoadingTokens) && (
+                        {isPoolsLoading && (
                             <div className="text-sm text-muted-foreground flex items-center gap-2">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                加载中...
+                                Loading...
                             </div>
                         )}
                     </div>
 
-                    {/* 费率选择 - 只在选择交易对后显示（应该可以删除掉这部分代码了，因为已经设置为选择交易对时，默认选择第一个池子，所以这里的费率选择应该是没有用的） */}
+                    {/* ========== 步骤2：选择费率 ========== */}
                     {selectedGroup && (
                         <div className="space-y-2">
-                            <Label>选择费率</Label>
+                            <Label>Select Fee Tier</Label>
                             <div className="flex flex-wrap gap-2">
                                 {selectedGroup.pools.map(pool => (
                                     <Badge
-                                        key={`${pool.pool}-${pool.fee}`}  // 使用池子地址和费率组合作为唯一key
+                                        key={pool.pool}
                                         variant={formData.poolIndex === pool.pool ? "default" : "outline"}
                                         className={`cursor-pointer px-3 py-1 ${formData.poolIndex === pool.pool
                                             ? 'bg-green-600 text-white font-bold'
@@ -754,141 +588,129 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                         {pool.fee / 10000}%
                                     </Badge>
                                 ))}
-
                             </div>
                         </div>
                     )}
 
-                    {/* 池子信息和输入表单 - 只在选择池子后显示 */}
+                    {/* ========== 步骤3：显示池子信息和输入表单 ========== */}
                     {selectedPool && (
                         <>
                             {/* 池子基本信息 */}
                             <div className="p-4 border rounded-lg bg-muted/50">
-                                <h4 className="font-medium mb-3">池子信息</h4>
+                                <h4 className="font-bold mb-3">Pool Information</h4>
                                 <div className="grid grid-cols-2 gap-4 text-sm">
                                     <div className="col-span-2">
-                                        <div className="text-muted-foreground">兑换比例</div>
+                                        <div className="text-muted-foreground">Exchange Rate</div>
                                         <div className="font-bold mb-1 text-lg">
-                                            1 <span className='bg-green-700 text-green-200 px-2 rounded-md'>{getTokenSymbol(selectedPool.token0)}</span> = {exchangeRates.token0ToToken1} <span className='bg-blue-700 text-blue-200 px-2 rounded-md'>{getTokenSymbol(selectedPool.token1)}</span>
+                                            1 <span className='bg-green-700 text-green-200 px-2 rounded-md'>
+                                                {getTokenSymbol(selectedPool.token0)}
+                                            </span> = {exchangeRates.token0ToToken1} <span className='bg-blue-700 text-blue-200 px-2 rounded-md'>
+                                                {getTokenSymbol(selectedPool.token1)}
+                                            </span>
                                         </div>
-                                        <div className="font-medium">
-                                            <span className='text-muted-foreground'>1 {getTokenSymbol(selectedPool.token1)} = {exchangeRates.token1ToToken0} {getTokenSymbol(selectedPool.token0)}</span>
+                                        <div className="font-medium text-muted-foreground">
+                                            1 {getTokenSymbol(selectedPool.token1)} = {exchangeRates.token1ToToken0} {getTokenSymbol(selectedPool.token0)}
                                         </div>
                                     </div>
                                     <div>
-                                        <div className="text-muted-foreground">价格范围</div>
+                                        <div className="text-muted-foreground">Price Range</div>
                                         <div className="font-bold">
-                                            {tickToPrice(selectedPool.tickLower, true)} - {tickToPrice(selectedPool.tickUpper, true)}
+                                            {tickToPrice(selectedPool.tickLower)} - {tickToPrice(selectedPool.tickUpper)}
                                         </div>
                                         <div className="text-xs text-muted-foreground">
                                             Tick: {selectedPool.tickLower} - {selectedPool.tickUpper}
                                         </div>
                                     </div>
                                     <div>
-                                        <div className="text-muted-foreground">流动性</div>
+                                        <div className="text-muted-foreground">Current Price</div>
+                                        <div className="font-bold">{tickToPrice(selectedPool.tick)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-muted-foreground">Liquidity</div>
                                         <div className="font-bold">
                                             {parseFloat(selectedPool.liquidity).toLocaleString()}
                                         </div>
                                     </div>
                                     <div>
-                                        <div className="text-muted-foreground">PoolIndex</div>
-                                        <div className="font-bold">
-                                            {selectedPool.index}
-                                        </div>
+                                        <div className="text-muted-foreground">Fee Tier</div>
+                                        <div className="font-bold">{selectedPool.fee / 10000}%</div>
                                     </div>
                                     <div>
-                                        <div className="text-muted-foreground">费率</div>
-                                        <div className="font-bold">
-                                            {selectedPool.fee / 10000}%
-                                        </div>
+                                        <div className="text-muted-foreground">Pool Index</div>
+                                        <div className="font-bold">{selectedPool.index}</div>
                                     </div>
+                                    
                                     <div>
-                                        <div className="text-muted-foreground">池子地址</div>
-                                        <div className="font-medium font-mono text-xs">
-                                            {selectedPool.pool.slice(0, 8)}...{selectedPool.pool.slice(-6)}
-                                        </div>
+                                        <div className="text-muted-foreground">Pool Address</div>
+                                        <div className="font-bold">{formatAddress(selectedPool.pool)}</div>
                                     </div>
                                 </div>
                             </div>
 
                             {/* 代币数量输入 */}
                             <div className="space-y-4">
+                                {/* Token0 输入 */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                         <Label htmlFor="amount0">
-                                            {getTokenSymbol(formData.token0)} 数量
+                                            {getTokenSymbol(formData.token0)} amount0
                                             <span className="text-xs text-muted-foreground ml-1">
                                                 ({getTokenName(formData.token0)})
                                             </span>
                                         </Label>
                                         <div className="text-sm text-muted-foreground">
-                                            余额: {formatBalance(token0Balance)} <span className='text-xs text-muted-foreground'>{getTokenSymbol(formData.token0)}</span>
+                                            Balance: {formatBalance(token0Balance)} {getTokenSymbol(formData.token0)}
                                             <Button
                                                 type="button"
                                                 variant="link"
                                                 className='cursor-pointer pr-0'
-                                                onClick={() => {
-                                                    if (token0Balance) {
-                                                        handleInputChange('amount0', formatUnits(token0Balance.value, token0Balance.decimals));
-                                                    }
-                                                }}
+                                                onClick={() => handleSetMaxAmount('amount0', token0Balance)}
                                             >
                                                 Max
                                             </Button>
                                         </div>
                                     </div>
-                                    <div className="flex gap-2">
-                                        <Input
-                                            id="amount0"
-                                            type="number"
-                                            placeholder="0.0"
-                                            value={formData.amount0}
-                                            onChange={(e) => handleInputChange('amount0', e.target.value)}
-                                            className="flex-1"
-                                        />
-
-                                    </div>
+                                    <Input
+                                        id="amount0"
+                                        type="number"
+                                        placeholder="0.0"
+                                        value={formData.amount0}
+                                        onChange={(e) => handleInputChange('amount0', e.target.value)}
+                                    />
                                 </div>
 
+                                {/* Token1 输入 */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                         <Label htmlFor="amount1">
-                                            {getTokenSymbol(formData.token1)} 数量
+                                            {getTokenSymbol(formData.token1)} amount1
                                             <span className="text-xs text-muted-foreground ml-1">
                                                 ({getTokenName(formData.token1)})
                                             </span>
                                         </Label>
                                         <div className="text-sm text-muted-foreground">
-                                            余额: {formatBalance(token1Balance)} <span className='text-xs text-muted-foreground'>{getTokenSymbol(formData.token1)}</span>
+                                            Balance: {formatBalance(token1Balance)} {getTokenSymbol(formData.token1)}
                                             <Button
                                                 type="button"
                                                 variant="link"
                                                 className='cursor-pointer pr-0'
-                                                onClick={() => {
-                                                    if (token1Balance) {
-                                                        handleInputChange('amount1', formatUnits(token1Balance.value, token1Balance.decimals));
-                                                    }
-                                                }}
+                                                onClick={() => handleSetMaxAmount('amount1', token1Balance)}
                                             >
                                                 Max
                                             </Button>
                                         </div>
                                     </div>
-                                    <div className="flex gap-2">
-                                        <Input
-                                            id="amount1"
-                                            type="number"
-                                            placeholder="0.0"
-                                            value={formData.amount1}
-                                            onChange={(e) => handleInputChange('amount1', e.target.value)}
-                                            className="flex-1"
-                                        />
-
-                                    </div>
+                                    <Input
+                                        id="amount1"
+                                        type="number"
+                                        placeholder="0.0"
+                                        value={formData.amount1}
+                                        onChange={(e) => handleInputChange('amount1', e.target.value)}
+                                    />
                                 </div>
                             </div>
 
-                            {/* 状态和错误显示 */}
+                            {/* 错误和成功提示 */}
                             {(mintError || txError) && (
                                 <Alert variant="destructive">
                                     <AlertCircle className="h-4 w-4" />
@@ -902,7 +724,8 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                 <Alert>
                                     <CheckCircle2 className="h-4 w-4 text-green-600" />
                                     <AlertDescription className="text-green-600">
-                                        流动性添加成功！
+                                        {/* 流动性添加成功！ */}
+                                        Add Liquidity Successful!
                                     </AlertDescription>
                                 </Alert>
                             )}
@@ -916,7 +739,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                     disabled={currentStep !== 'idle'}
                                 >
                                     <RotateCcw className="h-4 w-4 mr-2" />
-                                    重置
+                                    Reset
                                 </Button>
 
                                 <Button
@@ -928,15 +751,14 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                                         currentStep !== 'idle'
                                     }
                                     className="flex-1 cursor-pointer"
-                                    size="lg"
                                 >
-                                    {(currentStep !== 'idle' || isMintLoading || isWritePending) ? (
+                                    {(currentStep !== 'idle' || isWritePending) ? (
                                         <>
                                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                             {getOperationText()}
                                         </>
                                     ) : (
-                                        '添加流动性'
+                                        'Add Liquidity'
                                     )}
                                 </Button>
                             </div>
@@ -944,18 +766,18 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                             {/* 交易详情 */}
                             {mintHash && (
                                 <div className="text-sm text-muted-foreground">
-                                    <div>交易哈希: {mintHash.slice(0, 10)}...{mintHash.slice(-8)}</div>
-                                    <div>状态: {isTxLoading ? '确认中' : isTxSuccess ? '成功' : '等待中'}</div>
+                                    <div>Transaction Hash: {mintHash.slice(0, 10)}...{mintHash.slice(-8)}</div>
+                                    <div>Status: {isTxLoading ? 'Confirming' : isTxSuccess ? 'Success' : 'Pending'}</div>
                                 </div>
                             )}
 
                             {/* 授权交易详情 */}
                             {approvalHashes.length > 0 && (
                                 <div className="text-sm text-muted-foreground">
-                                    <div>授权交易:</div>
+                                    <div>Authorization Transactions:</div>
                                     {approvalHashes.map((hash, index) => (
                                         <div key={hash}>
-                                            交易 {index + 1}: {hash.slice(0, 10)}...{hash.slice(-8)}
+                                            Authorization Transaction {index + 1}: {hash.slice(0, 10)}...{hash.slice(-8)}
                                         </div>
                                     ))}
                                 </div>
