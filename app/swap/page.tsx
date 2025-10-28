@@ -1,57 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowDown, Settings } from 'lucide-react';
+import { ArrowDownUp, Settings, X, Info, TrendingUp, Zap, Shield } from 'lucide-react';
 import { useSwap } from '../hooks/useSwap';
 import { TokenInfo } from '../types';
-import { useTokens } from '../hooks/useTokens';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
-function TokenSelect({selectedToken, onTokenSelect, tokens, disabled = false,}: {
-  selectedToken: TokenInfo;
-  onTokenSelect: (token: TokenInfo) => void;
-  tokens: Record<string, TokenInfo>;
-  disabled?: boolean;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-
-  {/* token选择器 */}
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        disabled={disabled}
-        className="flex items-center gap-2 px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <span className="font-medium">{selectedToken.symbol}</span>
-        <ArrowDown className="w-4 h-4" />
-      </button>
-
-      {isOpen && (
-        <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border z-10">
-          <div className="p-2 space-y-1">
-            {Object.values(tokens).map((token) => (
-              <button
-                key={token.address}
-                type="button"
-                onClick={() => {
-                  onTokenSelect(token);
-                  setIsOpen(false);
-                }}
-                className="w-full text-left px-3 py-2 rounded-md hover:bg-gray-100"
-              >
-                <div className="font-medium">{token.symbol}</div>
-                <div className="text-sm text-gray-500">{token.name}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SettingsModal({
+// ======================== 滑点设置组件 ========================
+function SlippageSettings({
   isOpen,
   onClose,
   slippage,
@@ -64,105 +30,163 @@ function SettingsModal({
 }) {
   if (!isOpen) return null;
 
-  {/* 费率设置弹窗 */}
+  const presetValues = [0.1, 0.5, 1.0, 3.0];
+
   return (
-    <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg p-6 w-96">
-        <h3 className="text-lg font-semibold mb-4">交易设置</h3>
-        
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              滑点容限 (%)
-            </label>
-            <div className="flex gap-2">
-              {[0.1, 0.5, 1.0].map((value) => (
-                <button
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-200">
+      <Card className="w-full max-w-md mx-4 animate-in slide-in-from-bottom-4 duration-300">
+        <CardContent className="p-6">
+          {/* 标题栏 */}
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">Transaction Settings</h3>
+              <p className="text-sm text-gray-500 mt-1">Customize your transaction parameters</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-8 w-8 rounded-full hover:bg-gray-100"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* 滑点容忍度 */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-gray-700">
+                Slippage Tolerance
+              </label>
+              <Badge variant="outline" className="text-xs">
+                {slippage}%
+              </Badge>
+            </div>
+
+            {/* 预设选项 */}
+            <div className="grid grid-cols-4 gap-2">
+              {presetValues.map((value) => (
+                <Button
                   key={value}
-                  type="button"
+                  variant={slippage === value ? "default" : "outline"}
+                  size="sm"
                   onClick={() => setSlippage(value)}
-                  className={`flex-1 py-2 rounded-md border ${
+                  className={`${
                     slippage === value
-                      ? 'bg-blue-500 text-white border-blue-500'
-                      : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                      ? 'bg-blue-600 hover:bg-blue-700'
+                      : 'hover:bg-gray-50'
                   }`}
                 >
                   {value}%
-                </button>
+                </Button>
               ))}
             </div>
-            <div className="mt-2">
+
+            {/* 自定义输入 */}
+            <div className="relative">
               <input
                 type="number"
                 step="0.1"
                 min="0.1"
-                max="5"
+                max="50"
                 value={slippage}
-                onChange={(e) => setSlippage(parseFloat(e.target.value) || 0.5)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => {
+                  const value = parseFloat(e.target.value);
+                  if (value >= 0.1 && value <= 50) {
+                    setSlippage(value);
+                  }
+                }}
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="Custom slippage"
               />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                %
+              </span>
             </div>
+
+            {/* 警告提示 */}
+            {slippage > 5 && (
+              <Alert variant="destructive" className="bg-amber-50 border-amber-200">
+                <Info className="h-4 w-4 text-amber-600" />
+                <AlertDescription className="text-amber-800 text-xs">
+                  High slippage may result in unfavorable trade outcomes
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
-          
-          <button
-            type="button"
+
+          {/* 确认按钮 */}
+          <Button
             onClick={onClose}
-            className="w-full bg-blue-500 text-white py-2 rounded-md hover:bg-blue-600"
+            className="w-full mt-6 bg-blue-600 hover:bg-blue-700"
           >
-            确认
-          </button>
-        </div>
-      </div>
+            Confirm Settings
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
+// ======================== 主页面组件 ========================
 export default function SwapPage() {
-  const { tokens: tokensData, error } = useTokens();
   const {
     fromToken,
-    setFromToken,
     toToken,
-    setToToken,
     fromAmount,
-    setFromAmount,
     toAmount,
     slippage,
-    setSlippage,
     isLoading,
     isConnected,
     fromTokenBalance,
     toTokenBalance,
     needsApproval,
-    approveToken,
-    executeSwap,
+    isConfirmed,
+    writeError,
+    setFromToken,
+    setToToken,
+    setFromAmount,
+    setSlippage,
     switchTokens,
     setMaxAmount,
-    isConfirmed,
+    approveToken,
+    executeSwap,
     formatBalance,
-    tokensArray,
+    getExchangeRate,
     tokens,
+    tokensArray
   } = useSwap();
 
   const [showSettings, setShowSettings] = useState(false);
 
-  const handleFromAmountChange = (value: string) => {
-    // 只允许数字和小数点
-    if (/^\d*\.?\d*$/.test(value)) {
-      setFromAmount(value);
-    }
-  };
+  // ==================== 业务逻辑 ====================
 
+  // 获取按钮状态
   const getButtonState = () => {
-    if (!isConnected) return { text: '连接钱包', disabled: false };
-    if (!fromAmount || parseFloat(fromAmount) <= 0) return { text: '输入数量', disabled: true };
-    if (parseFloat(fromAmount) > parseFloat(fromTokenBalance)) return { text: '余额不足', disabled: true };
-    if (needsApproval) return { text: '授权代币', disabled: false };
-    return { text: '交换', disabled: false };
+    if (!isConnected) {
+      return { text: '连接钱包', disabled: false, variant: 'default' as const };
+    }
+    if (!fromAmount || parseFloat(fromAmount) <= 0) {
+      return { text: '请输入金额', disabled: true, variant: 'secondary' as const };
+    }
+    if (!fromToken || !toToken) {
+      return { text: '请选择代币', disabled: true, variant: 'secondary' as const };
+    }
+    if (parseFloat(fromAmount) > parseFloat(fromTokenBalance)) {
+      return { text: '余额不足', disabled: true, variant: 'destructive' as const };
+    }
+    if (needsApproval) {
+      return { text: `授权 ${fromToken.symbol}`, disabled: false, variant: 'default' as const };
+    }
+    if (!toAmount || parseFloat(toAmount) <= 0) {
+      return { text: '暂无报价', disabled: true, variant: 'secondary' as const };
+    }
+    return { text: '立即交换', disabled: false, variant: 'default' as const };
   };
 
   const buttonState = getButtonState();
 
+  // 处理按钮点击
   const handleButtonClick = () => {
     if (!isConnected) {
       // RainbowKit 会自动处理连接
@@ -175,138 +199,322 @@ export default function SwapPage() {
     }
   };
 
-    // 确保代币存在才渲染
-  if (!fromToken || !toToken) {
-    return <div>Loading...</div>;
-  }
+  // 计算价格影响
+  const getPriceImpact = (): string => {
+    // 这里可以根据实际情况计算价格影响
+    return '< 0.01';
+  };
 
-  {/* swap页面 */}
+  // ==================== 渲染 ====================
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8">
-      <div className="container mx-auto px-4">
-        {/* 导航栏 */}
-        <nav className="flex justify-between items-center mb-8">
-          {/* <div className="text-2xl font-bold text-gray-900">DEX Swap</div> */}
-        </nav>
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
+      <div className="container mx-auto px-4 py-8">
+        {/* 页面标题 */}
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">
+            Dex Swap
+          </h1>
+          <p className="text-gray-600">Secure, fast, and low-slippage on-chain trading experience</p>
+          {/* 安全、快速、低滑点的链上交易体验 */}
+        </div>
 
-        {/* 交换卡片 */}
-        <div className="max-w-md mx-auto bg-white rounded-3xl shadow-lg border">
-          <div className="p-6">
-            {/* 头部 */}
-            <div className="flex justify-between items-center mb-6">
-              <h1 className="text-2xl font-bold">交换</h1>
-              <button
-                type="button"
-                onClick={() => setShowSettings(true)}
-                className="p-2 text-gray-500 hover:text-gray-700"
-              >
-                <Settings className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* 输入区域 */}
-            <div className="space-y-4">
-              {/* From Token */}
-              <div className="bg-gray-50 rounded-2xl p-4">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm text-gray-500">从</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-gray-500">
-                      余额: {formatBalance(fromTokenBalance)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={setMaxAmount}
-                      className="text-xs text-blue-500 hover:text-blue-600"
-                    >
-                      最大
-                    </button>
+        {/* 主交换卡片 */}
+        <div className="max-w-lg mx-auto">
+          <Card className="border-0 shadow-2xl shadow-blue-100/50">
+            <CardContent className="p-6">
+              {/* 头部：标题和设置 */}
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2">
+                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
+                    <TrendingUp className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">Swap</h2>
+                    <p className="text-xs text-gray-500">Trade tokens instantly</p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <input
-                    type="text"
-                    value={fromAmount}
-                    onChange={(e) => handleFromAmountChange(e.target.value)}
-                    placeholder="0.0"
-                    className="flex-1 bg-transparent text-2xl outline-none"
-                  />
-                  <TokenSelect
-                    selectedToken={fromToken}
-                    onTokenSelect={setFromToken}
-                    tokens={tokens}
-                  />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowSettings(true)}
+                  className="h-10 w-10 rounded-full hover:bg-gray-100 cursor-pointer"
+                >
+                  <Settings className="h-5 w-5 text-gray-600" />
+                </Button>
+              </div>
+
+              {/* From Token 输入区域 */}
+              <div className="space-y-2 mb-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600 font-medium">From</span>
+                  <div className="flex items-center gap-2 text-gray-500">
+                    <span>Balance: {formatBalance(fromTokenBalance)}</span>
+                    {fromToken && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        onClick={setMaxAmount}
+                        className="h-auto p-0 text-blue-600 hover:text-blue-700 font-medium cursor-pointer"
+                      >
+                        Max
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl p-4 border border-gray-200 hover:border-blue-300 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      name='fromAmount'
+                      value={fromAmount}
+                      onChange={(e) => setFromAmount(e.target.value)}
+                      placeholder="0.0"
+                      className="flex-1 min-w-0 bg-transparent text-3xl font-bold outline-none text-gray-900 placeholder:text-gray-300"
+                    />
+                    <Select
+                      value={fromToken?.address || ''}
+                      onValueChange={(value) => {
+                        const token = tokensArray.find(t => t.address === value);
+                        if (token) setFromToken(token);
+                      }}
+                    >
+                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow cursor-pointer">
+                        <SelectValue>
+                          {fromToken ? (
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                                {fromToken.symbol[0]}
+                              </div>
+                              <span className="font-semibold">{fromToken.symbol}</span>
+                            </div>
+                          ) : (
+                            <span>选择代币</span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tokensArray.map((token) => (
+                          <SelectItem 
+                            key={token.address} 
+                            value={token.address}
+                            disabled={token.address === toToken?.address}
+                          >
+                            <div className="flex items-center gap-3 cursor-pointer">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                                {token.symbol[0]}
+                              </div>
+                              <div>
+                                <div className="font-semibold">{token.symbol}</div>
+                                <div className="text-xs text-gray-500">{token.name}</div>
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
               </div>
 
               {/* 切换按钮 */}
-              <div className="flex justify-center -my-2 z-10 relative mb-2">
-                <button
-                  type="button"
+              <div className="flex justify-center -my-3 relative z-10">
+                <Button
+                  variant="outline"
+                  size="icon"
                   onClick={switchTokens}
-                  className="bg-white border-2 border-gray-200 rounded-full p-2 hover:bg-gray-50"
+                  disabled={!fromToken || !toToken}
+                  className="h-12 w-12 rounded-full border-4 border-white bg-gradient-to-br from-gray-50 to-gray-100 hover:from-blue-50 hover:to-blue-100 shadow-lg hover:shadow-xl transition-all mt-4 cursor-pointer"
                 >
-                  <ArrowDown className="w-5 h-5" />
-                </button>
+                  <ArrowDownUp className="h-5 w-5 text-gray-700" />
+                </Button>
               </div>
 
-              {/* To Token */}
-              <div className="bg-gray-50 rounded-2xl p-4">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm text-gray-500">到</span>
-                  <span className="text-sm text-gray-500">
-                    余额: {formatBalance(toTokenBalance)}
+              {/* To Token 输出区域 */}
+              <div className="space-y-2 mt-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600 font-medium">To</span>
+                  <span className="text-gray-500">
+                    Balance: {formatBalance(toTokenBalance)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <div className={`text-2xl font-medium ${!toAmount && 'text-gray-400'}`}>
-                    {toAmount || '0.0'}
+
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-4 border border-blue-200">
+                  <div className="flex items-center gap-3">
+                    <div className={`flex-1 text-3xl font-bold ${
+                      toAmount ? 'text-gray-900' : 'text-gray-300'
+                    }`}>
+                      {isLoading ? (
+                        <div className="flex items-center gap-2">
+                          <div className="h-6 w-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                          <span className="text-lg">Fetching price quote...</span>
+                        </div>
+                      ) : (
+                        toAmount || '0.0'
+                      )}
+                    </div>
+                    <Select
+                      value={toToken?.address || ''}
+                      onValueChange={(value) => {
+                        const token = tokensArray.find(t => t.address === value);
+                        if (token) setToToken(token);
+                      }}
+                    >
+                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow">
+                        <SelectValue>
+                          {toToken ? (
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+                                {toToken.symbol[0]}
+                              </div>
+                              <span className="font-semibold">{toToken.symbol}</span>
+                            </div>
+                          ) : (
+                            <span>选择代币</span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tokensArray.map((token) => (
+                          <SelectItem 
+                            key={token.address} 
+                            value={token.address}
+                            disabled={token.address === fromToken?.address}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+                                {token.symbol[0]}
+                              </div>
+                              <div>
+                                <div className="font-semibold">{token.symbol}</div>
+                                <div className="text-xs text-gray-500">{token.name}</div>
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <TokenSelect
-                    selectedToken={toToken}
-                    onTokenSelect={setToToken}
-                    tokens={tokens}
-                  />
                 </div>
               </div>
+
+              {/* 交易详情 */}
+              {fromAmount && toAmount && fromToken && toToken && (
+                <div className="mt-4 p-4 bg-gray-50 rounded-xl space-y-2 text-sm border border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">Exchange Rate</span>
+                    <span className="font-medium text-gray-900">
+                      1 {fromToken.symbol} ≈ {getExchangeRate()} {toToken.symbol}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1 text-gray-600">
+                      <span>Price Impact</span>
+                      <Info className="h-3 w-3" />
+                    </div>
+                    <span className="font-medium text-green-600">
+                      {getPriceImpact()}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">滑点容忍度</span>
+                    <span className="font-medium text-gray-900">{slippage}%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">Minimum Received</span>
+                    <span className="font-medium text-gray-900">
+                      {(parseFloat(toAmount) * (100 - slippage) / 100).toFixed(6)} {toToken.symbol}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* 交换按钮 */}
+              <Button
+                onClick={handleButtonClick}
+                disabled={buttonState.disabled || isLoading}
+                variant={buttonState.variant}
+                size="lg"
+                className={`w-full mt-6 h-14 text-lg font-semibold rounded-xl transition-all ${
+                  !buttonState.disabled && !isLoading
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl'
+                    : 'bg-gray-300 text-gray-500'
+                }`}
+              >
+                {isLoading ? (
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Processing...</span>
+                  </div>
+                ) : (
+                  buttonState.text
+                )}
+              </Button>
+
+              {/* 成功提示 */}
+              {isConfirmed && (
+                <Alert className="mt-4 bg-green-50 border-green-200 animate-in slide-in-from-top-2">
+                  <Shield className="h-4 w-4 text-green-600" />
+                  <AlertDescription className="text-green-800 font-medium">
+                    Transaction successful! Tokens received
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* 错误提示 */}
+              {writeError && (
+                <Alert variant="destructive" className="mt-4 animate-in slide-in-from-top-2">
+                  <AlertDescription className="text-sm">
+                    {writeError.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 特性说明 */}
+          <div className="mt-8 grid grid-cols-3 gap-4">
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center">
+                <Zap className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="font-semibold text-gray-900 mb-1">Fast</h3>
+              <p className="text-xs text-gray-600">Fast transaction confirmation on-chain</p>
             </div>
 
-            {/* 交换按钮 */}
-            <button
-              onClick={handleButtonClick}
-              disabled={buttonState.disabled || isLoading}
-              className={`w-full py-3 rounded-xl text-lg font-semibold mt-6 ${
-                buttonState.disabled || isLoading
-                  ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                  : 'bg-blue-500 text-white hover:bg-blue-600'
-              }`}
-            >
-              {isLoading ? '处理中...' : buttonState.text}
-            </button>
-
-            {/* 交易确认提示 */}
-            {isConfirmed && (
-              <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg text-green-800 text-sm">
-                交易成功完成！
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-green-500 to-emerald-600 rounded-full flex items-center justify-center">
+                <Shield className="h-6 w-6 text-white" />
               </div>
-            )}
+              <h3 className="font-semibold text-gray-900 mb-1">Secure</h3>
+              <p className="text-xs text-gray-600">Audited smart contract</p>
+            </div>
+
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-purple-500 to-pink-600 rounded-full flex items-center justify-center">
+                <TrendingUp className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="font-semibold text-gray-900 mb-1">Low Slippage</h3>
+              <p className="text-xs text-gray-600">Smart routing algorithm</p>
+            </div>
+          </div>
+
+          {/* 底部说明 */}
+          <div className="mt-8 text-center text-sm text-gray-500">
+            <p>MetaNodeSwap uses Uniswap V3 protocol</p>
+            <p className="mt-1">Provides optimal liquidity and low slippage</p>
           </div>
         </div>
-
-        {/* 设置模态框 */}
-        <SettingsModal
-          isOpen={showSettings}
-          onClose={() => setShowSettings(false)}
-          slippage={slippage}
-          setSlippage={setSlippage}
-        />
-
-        {/* 额外信息 */}
-        <div className="mt-8 text-center text-sm text-gray-600 max-w-md mx-auto">
-          <p>通过我们的去中心化交易所安全地交换代币</p>
-          <p className="mt-2">支持 ETH, USDC, USDT, DAI 等主流代币</p>
-        </div>
       </div>
+
+      {/* 设置弹窗 */}
+      <SlippageSettings
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+        slippage={slippage}
+        setSlippage={setSlippage}
+      />
     </div>
   );
 }

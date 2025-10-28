@@ -1,332 +1,517 @@
-'use client'
+'use client';
 
-import * as React from 'react'
-import { MoreHorizontal, ArrowUpDown, SquareX } from "lucide-react"
-import { useReadContract } from 'wagmi'
-import poolManagerAbi from '../../contracts/abi/PoolManager.json'
-// 在组件中添加Suspense组件以处理加载状态
-import { Suspense } from 'react';
-const AddLiquidity = React.lazy(() => import('../components/positionManager/AddLiquidity'));
-import MiniPriceChart from '../components/common/MiniPriceChart'
+import { useState } from 'react';
+import { ArrowDownUp, Settings, X, Info, TrendingUp, Zap, Shield } from 'lucide-react';
+import { useSwap } from '../hooks/useSwap';
+import { TokenInfo } from '../types';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
-import {
-    useReactTable,
-    getCoreRowModel,
-    getFilteredRowModel,
-    getPaginationRowModel,
-    ColumnDef,
-    flexRender,
-} from '@tanstack/react-table'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Badge } from "@/components/ui/badge"
-import {
-    Select,
-    SelectContent,
-    SelectGroup,
-    SelectItem,
-    SelectLabel,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table'
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-    priceToTick,
-    tickToPrice,
-    alignToSpacing,
-    priceToSqrtPriceX96,
-    getTickSpacing,
-    getFeeTier
-} from '../utils/tick_utilsx';
-import { formatAddress } from '../utils/tools';
+// ======================== 滑点设置组件 ========================
+function SlippageSettings({
+  isOpen,
+  onClose,
+  slippage,
+  setSlippage,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  slippage: number;
+  setSlippage: (value: number) => void;
+}) {
+  if (!isOpen) return null;
 
+  const presetValues = [0.1, 0.5, 1.0, 3.0];
 
-// 1️⃣ 模拟数据
-type Pool = {
-    poolId: string
-    token0: string
-    token1: string
-    currentPrice?: string
-    priceRange?: string
-    liquidity: number
-    fee: number
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-200">
+      <Card className="w-full max-w-md mx-4 animate-in slide-in-from-bottom-4 duration-300">
+        <CardContent className="p-6">
+          {/* 标题栏 */}
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-xl font-bold text-gray-900">交易设置</h3>
+              <p className="text-sm text-gray-500 mt-1">自定义您的交易参数</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-8 w-8 rounded-full hover:bg-gray-100"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* 滑点容忍度 */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-gray-700">
+                滑点容忍度
+              </label>
+              <Badge variant="outline" className="text-xs">
+                {slippage}%
+              </Badge>
+            </div>
+
+            {/* 预设选项 */}
+            <div className="grid grid-cols-4 gap-2">
+              {presetValues.map((value) => (
+                <Button
+                  key={value}
+                  variant={slippage === value ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setSlippage(value)}
+                  className={`${
+                    slippage === value
+                      ? 'bg-blue-600 hover:bg-blue-700'
+                      : 'hover:bg-gray-50'
+                  }`}
+                >
+                  {value}%
+                </Button>
+              ))}
+            </div>
+
+            {/* 自定义输入 */}
+            <div className="relative">
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                max="50"
+                value={slippage}
+                onChange={(e) => {
+                  const value = parseFloat(e.target.value);
+                  if (value >= 0.1 && value <= 50) {
+                    setSlippage(value);
+                  }
+                }}
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="自定义滑点"
+              />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                %
+              </span>
+            </div>
+
+            {/* 警告提示 */}
+            {slippage > 5 && (
+              <Alert variant="destructive" className="bg-amber-50 border-amber-200">
+                <Info className="h-4 w-4 text-amber-600" />
+                <AlertDescription className="text-amber-800 text-xs">
+                  高滑点可能导致不利的交易结果
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+
+          {/* 确认按钮 */}
+          <Button
+            onClick={onClose}
+            className="w-full mt-6 bg-blue-600 hover:bg-blue-700"
+          >
+            确认设置
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
 
+// ======================== 主页面组件 ========================
+export default function SwapPage() {
+  const {
+    fromToken,
+    toToken,
+    fromAmount,
+    toAmount,
+    slippage,
+    isLoading,
+    isConnected,
+    fromTokenBalance,
+    toTokenBalance,
+    needsApproval,
+    isConfirmed,
+    writeError,
+    setFromToken,
+    setToToken,
+    setFromAmount,
+    setSlippage,
+    switchTokens,
+    setMaxAmount,
+    approveToken,
+    executeSwap,
+    formatBalance,
+    getExchangeRate,
+    tokens,
+  } = useSwap();
 
-// 2️⃣ 定义表头
-const columns: ColumnDef<Pool>[] = [
-    {
-        accessorKey: 'poolId',
-        header: 'Pool ID',
-        cell: ({ row }) => <div>{formatAddress(row.getValue('poolId'))}</div>,
-    },
-    {
-        accessorKey: 'token0',
-        header: 'Token0',
-        // 使 token0 字体加粗,省略显示address, 例如: 0x1234...5678
-        cell: ({ row }) => <div className="font-medium">{formatAddress(row.getValue('token0'))}</div>,
-    },
-    {
-        accessorKey: 'token1',
-        header: 'Token1',
-        // 使 token1 字体加粗,省略显示address, 例如: 0x1234...5678
-        cell: ({ row }) => <div className="font-medium">{formatAddress(row.getValue('token1'))}</div>,
-    },
-    {
-        accessorKey: 'currentPrice',
-        header: 'Current Price',
-        cell: ({ row }) => <div className="font-medium">{row.getValue('currentPrice')}</div>,
-    },
-    {
-        accessorKey: 'priceRange',
-        header: 'Price Range',
-        cell: ({ row }) => <div>{row.getValue('priceRange')}</div>,
-    },
-    {
-        accessorKey: 'liquidity',
-        header: 'Liquidity',
-        cell: ({ row }) => <div>{row.getValue('liquidity')}</div>,
-    },
-    {
-        accessorKey: 'fee',
-        header: 'Fee (%)',
-        cell: ({ row }) => <div>{row.getValue('fee') as number > 3000 ? <Badge variant="secondary" className="bg-red-100 text-red-700">
-          {getFeeTier(row.getValue('fee'))}
-        </Badge> : <Badge variant="secondary" className="bg-green-100 text-green-700">
-          {getFeeTier(row.getValue('fee'))}
-        </Badge>}</div>,
-    },
-    // ✅ 新增：价格曲线列
-    {
-        accessorKey: 'priceChart',
-        header: 'Price Chart',
-        cell: ({ row }) => {
-            // 根据价格变化生成趋势
-            const generateTrend = (): 'up' | 'down' | 'neutral' => {
-                const random = Math.random();
-                if (random > 0.6) return 'up';
-                if (random < 0.4) return 'down';
-                return 'neutral';
-            };
+  const [showSettings, setShowSettings] = useState(false);
 
-            return (
-                <div>
-                    <MiniPriceChart trend={generateTrend()} />
-                </div>
-            );
-        },
-    },
-]
+  // ==================== 业务逻辑 ====================
 
-export default function PositionTablePage() {
-    const [filter, setFilter] = React.useState('')
-    const [pagination, setPagination] = React.useState({ pageIndex: 0, pageSize: 10 })
-    // 添加状态来存储处理后的合约数据
-    const [contractPools, setContractPools] = React.useState<Pool[]>([])
-    const [showAddPool, setShowAddPool] = React.useState(false)
-    // 1. 添加刷新列表的状态触发器
-    const [refreshTrigger, setRefreshTrigger] = React.useState(0);
+  // 获取按钮状态
+  const getButtonState = () => {
+    if (!isConnected) {
+      return { text: '连接钱包', disabled: false, variant: 'default' as const };
+    }
+    if (!fromAmount || parseFloat(fromAmount) <= 0) {
+      return { text: '请输入金额', disabled: true, variant: 'secondary' as const };
+    }
+    if (!fromToken || !toToken) {
+      return { text: '请选择代币', disabled: true, variant: 'secondary' as const };
+    }
+    if (parseFloat(fromAmount) > parseFloat(fromTokenBalance)) {
+      return { text: '余额不足', disabled: true, variant: 'destructive' as const };
+    }
+    if (needsApproval) {
+      return { text: `授权 ${fromToken.symbol}`, disabled: false, variant: 'default' as const };
+    }
+    if (!toAmount || parseFloat(toAmount) <= 0) {
+      return { text: '暂无报价', disabled: true, variant: 'secondary' as const };
+    }
+    return { text: '立即交换', disabled: false, variant: 'default' as const };
+  };
 
-    // 2. 修改useReadContract调用，添加refreshTrigger依赖
-    const { data: pools, isLoading, refetch } = useReadContract({
-        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
-        abi: poolManagerAbi,
-        functionName: 'getAllPools',
-        query: {
-            refetchInterval: refreshTrigger > 0 ? undefined : 10000, // 可选：成功后停止自动刷新
-        },
-    });
+  const buttonState = getButtonState();
 
-    console.log('Reading pools from contract...', pools);
+  // 处理按钮点击
+  const handleButtonClick = () => {
+    if (!isConnected) {
+      // RainbowKit 会自动处理连接
+      return;
+    }
+    if (needsApproval) {
+      approveToken();
+    } else {
+      executeSwap();
+    }
+  };
 
-    // 3. 创建刷新列表的函数
-    const handleRefreshPools = () => {
-        setShowAddPool(false); // 关闭弹窗
-        setRefreshTrigger(prev => prev + 1); // 触发重新渲染
-        refetch(); // 立即重新获取数据
-    };
-    // 处理合约Pools数据
-    React.useEffect(() => {
-        if (pools && Array.isArray(pools)) {
-            console.log('Pools from contract:', pools)
-            // 假设合约返回的数据格式需要转换
-            // 这里需要根据实际的合约返回结构进行适配
-            const processedPools: Pool[] = pools.map((pool: any, index: number) => ({
-                poolId: pool.pool || 'Unknown',
-                token0: pool.token0 || 'Unknown',
-                token1: pool.token1 || 'Unknown',
-                currentPrice: tickToPrice(pool.tick) ? tickToPrice(pool.tick).toFixed(6) : undefined,
-                priceRange: tickToPrice(pool.tickLower) && tickToPrice(pool.tickUpper) ?
-                    `${tickToPrice(pool.tickLower).toFixed(6)} - ${tickToPrice(pool.tickUpper).toFixed(6)}` : 'N/A',
-                liquidity: Number(pool.liquidity || 0),
-                fee: Number(pool.fee || 0)
-            }))
-            setContractPools(processedPools)
-        }
-    }, [pools])
+  // 计算价格影响
+  const getPriceImpact = (): string => {
+    // 这里可以根据实际情况计算价格影响
+    return '< 0.01';
+  };
 
-    // 2. 创建池子pool，writeContract createAndInitializePoolIfNecessary
+  // ==================== 渲染 ====================
 
-    // 创建table实例
-    const table = useReactTable({
-        data: contractPools,
-        columns,
-        state: {
-            globalFilter: filter,
-            pagination,
-        },
-        onGlobalFilterChange: setFilter,
-        onPaginationChange: setPagination,
-        getCoreRowModel: getCoreRowModel(),
-        getFilteredRowModel: getFilteredRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
-    })
-
-    return (
-        <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <div className="text-xl font-bold px-4">Your Positions</div>
-                <div className="flex items-center space-x-8">
-                    <Input
-                        placeholder="filter token0 or token1..."
-                        value={filter ?? ''}
-                        onChange={(e) => setFilter(e.target.value)}
-                        className="w-64"
-                    />
-                    <Button onClick={() => setShowAddPool(true)} className="cursor-pointer">Add Position</Button>
-                </div>
-            </div>
-
-            <div className="p-4">
-                {/* 添加加载状态显示 */}
-                {isLoading && <div className="text-center py-4">加载中...</div>}
-                <Table>
-                    <TableHeader>
-                        {table.getHeaderGroups().map((headerGroup) => (
-                            <TableRow key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => (
-                                    <TableHead key={header.id} className='px-4 py-4 font-bold'>
-                                        {flexRender(header.column.columnDef.header, header.getContext())}
-                                    </TableHead>
-                                ))}
-                                <TableHead className="text-right font-bold">Actions</TableHead>
-                            </TableRow>
-                        ))}
-                    </TableHeader>
-                    <TableBody>
-                        {table.getRowModel().rows?.length ? (
-                            table.getRowModel().rows.map((row) => (
-                                <TableRow key={row.id}>
-                                    {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id} className='px-4 py-4'>
-                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                        </TableCell>
-                                    ))}
-                                    <TableCell className="text-right cursor-pointer px-4 py-4">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="cursor-pointer">
-                                                    <MoreHorizontal className="h-4 w-4" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem className="text-red-500 cursor-pointer">Remove</DropdownMenuItem>
-                                                <DropdownMenuItem className='cursor-pointer'>Collect</DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        ) : (
-                            <TableRow className='px-4 py-4'>
-                                <TableCell colSpan={columns.length} className="text-center">
-                                    暂无数据
-                                </TableCell>
-                            </TableRow>
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
-
-            {/* 分页控制区 */}
-            <div className="flex items-center justify-between p-4">
-                <div className="text-sm text-muted-foreground space-x-4">
-                    <span>当前第 {table.getState().pagination.pageIndex + 1} /{' '}
-                        {table.getPageCount()} 页</span>
-                    <span>共 {table.getRowCount()} 条</span>
-                </div>
-
-                <div className="flex space-x-2">
-                    {/* 可选：切换每页条数 */}
-                    <div>
-                        <Select value={pagination.pageSize.toString()} onValueChange={(v) =>
-                            setPagination((p) => ({ ...p, pageSize: Number(v) }))
-                        }>
-                            <SelectTrigger className="w-[80px] mr-2" size="sm">
-                                <SelectValue placeholder="每页条数" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectGroup>
-                                    <SelectLabel>每页条数</SelectLabel>
-                                    <SelectItem value="5">5</SelectItem>
-                                    <SelectItem value="10">10</SelectItem>
-                                    <SelectItem value="15">15</SelectItem>
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => table.previousPage()}
-                        disabled={!table.getCanPreviousPage()}
-                    >
-                        上一页
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => table.nextPage()}
-                        disabled={!table.getCanNextPage()}
-                    >
-                        下一页
-                    </Button>
-                </div>
-            </div>
-
-            {/* 弹窗添加池子 */}
-            {!!showAddPool && (
-                <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center">
-                    <div className="bg-white p-6 rounded-lg shadow-lg overflow-y-auto max-h-full w-full max-w-2xl">
-                        <div className='flex items-center justify-between mb-4'>
-                            <h2 className="text-xl font-bold">添加流动性</h2>
-                            <Button className='cursor-pointer hover:bg-red-100 rounded-full' variant="ghost" size="icon-lg" onClick={() => setShowAddPool(false)}>
-                                <SquareX className='h-4 w-4 hover:font-bold' />
-                            </Button>
-                        </div>
-                        {/* <AddPool contractAddress={process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`}
-                            onSuccess={handleRefreshPools} /> */}
-                        <Suspense fallback={<div>加载中...</div>}>
-                            <AddLiquidity />
-                        </Suspense>
-                    </div>
-                </div>
-            )}
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
+      <div className="container mx-auto px-4 py-8">
+        {/* 页面标题 */}
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">
+            去中心化交易
+          </h1>
+          <p className="text-gray-600">安全、快速、低滑点的链上交易体验</p>
         </div>
-    )
+
+        {/* 主交换卡片 */}
+        <div className="max-w-lg mx-auto">
+          <Card className="border-0 shadow-2xl shadow-blue-100/50">
+            <CardContent className="p-6">
+              {/* 头部：标题和设置 */}
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2">
+                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
+                    <TrendingUp className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">交换</h2>
+                    <p className="text-xs text-gray-500">Trade tokens instantly</p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowSettings(true)}
+                  className="h-10 w-10 rounded-full hover:bg-gray-100"
+                >
+                  <Settings className="h-5 w-5 text-gray-600" />
+                </Button>
+              </div>
+
+              {/* From Token 输入区域 */}
+              <div className="space-y-2 mb-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600 font-medium">从</span>
+                  <div className="flex items-center gap-2 text-gray-500">
+                    <span>余额: {formatBalance(fromTokenBalance)}</span>
+                    {fromToken && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        onClick={setMaxAmount}
+                        className="h-auto p-0 text-blue-600 hover:text-blue-700 font-medium"
+                      >
+                        最大
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl p-4 border border-gray-200 hover:border-blue-300 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      value={fromAmount}
+                      onChange={(e) => setFromAmount(e.target.value)}
+                      placeholder="0.0"
+                      className="flex-1 bg-transparent text-3xl font-bold outline-none text-gray-900 placeholder:text-gray-300"
+                    />
+                    <Select
+                      value={fromToken?.address || ''}
+                      onValueChange={(value) => {
+                        const token = tokens.find(t => t.address === value);
+                        if (token) setFromToken(token);
+                      }}
+                    >
+                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow">
+                        <SelectValue>
+                          {fromToken ? (
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                                {fromToken.symbol[0]}
+                              </div>
+                              <span className="font-semibold">{fromToken.symbol}</span>
+                            </div>
+                          ) : (
+                            <span>选择代币</span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tokens.map((token) => (
+                          <SelectItem 
+                            key={token.address} 
+                            value={token.address}
+                            disabled={token.address === toToken?.address}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                                {token.symbol[0]}
+                              </div>
+                              <div>
+                                <div className="font-semibold">{token.symbol}</div>
+                                <div className="text-xs text-gray-500">{token.name}</div>
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+
+              {/* 切换按钮 */}
+              <div className="flex justify-center -my-3 relative z-10">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={switchTokens}
+                  disabled={!fromToken || !toToken}
+                  className="h-12 w-12 rounded-full border-4 border-white bg-gradient-to-br from-gray-50 to-gray-100 hover:from-blue-50 hover:to-blue-100 shadow-lg hover:shadow-xl transition-all"
+                >
+                  <ArrowDownUp className="h-5 w-5 text-gray-700" />
+                </Button>
+              </div>
+
+              {/* To Token 输出区域 */}
+              <div className="space-y-2 mt-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600 font-medium">到</span>
+                  <span className="text-gray-500">
+                    余额: {formatBalance(toTokenBalance)}
+                  </span>
+                </div>
+
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-4 border border-blue-200">
+                  <div className="flex items-center gap-3">
+                    <div className={`flex-1 text-3xl font-bold ${
+                      toAmount ? 'text-gray-900' : 'text-gray-300'
+                    }`}>
+                      {isLoading ? (
+                        <div className="flex items-center gap-2">
+                          <div className="h-6 w-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                          <span className="text-lg">获取报价中...</span>
+                        </div>
+                      ) : (
+                        toAmount || '0.0'
+                      )}
+                    </div>
+                    <Select
+                      value={toToken?.address || ''}
+                      onValueChange={(value) => {
+                        const token = tokens.find(t => t.address === value);
+                        if (token) setToToken(token);
+                      }}
+                    >
+                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow">
+                        <SelectValue>
+                          {toToken ? (
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+                                {toToken.symbol[0]}
+                              </div>
+                              <span className="font-semibold">{toToken.symbol}</span>
+                            </div>
+                          ) : (
+                            <span>选择代币</span>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tokens.map((token) => (
+                          <SelectItem 
+                            key={token.address} 
+                            value={token.address}
+                            disabled={token.address === fromToken?.address}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+                                {token.symbol[0]}
+                              </div>
+                              <div>
+                                <div className="font-semibold">{token.symbol}</div>
+                                <div className="text-xs text-gray-500">{token.name}</div>
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+
+              {/* 交易详情 */}
+              {fromAmount && toAmount && fromToken && toToken && (
+                <div className="mt-4 p-4 bg-gray-50 rounded-xl space-y-2 text-sm border border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">汇率</span>
+                    <span className="font-medium text-gray-900">
+                      1 {fromToken.symbol} ≈ {getExchangeRate()} {toToken.symbol}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1 text-gray-600">
+                      <span>价格影响</span>
+                      <Info className="h-3 w-3" />
+                    </div>
+                    <span className="font-medium text-green-600">
+                      {getPriceImpact()}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">滑点容忍度</span>
+                    <span className="font-medium text-gray-900">{slippage}%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">最少收到</span>
+                    <span className="font-medium text-gray-900">
+                      {(parseFloat(toAmount) * (100 - slippage) / 100).toFixed(6)} {toToken.symbol}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* 交换按钮 */}
+              <Button
+                onClick={handleButtonClick}
+                disabled={buttonState.disabled || isLoading}
+                variant={buttonState.variant}
+                size="lg"
+                className={`w-full mt-6 h-14 text-lg font-semibold rounded-xl transition-all ${
+                  !buttonState.disabled && !isLoading
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl'
+                    : 'bg-gray-300 text-gray-500'
+                }`}
+              >
+                {isLoading ? (
+                  <div className="flex items-center gap-2">
+                    <div className="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>处理中...</span>
+                  </div>
+                ) : (
+                  buttonState.text
+                )}
+              </Button>
+
+              {/* 成功提示 */}
+              {isConfirmed && (
+                <Alert className="mt-4 bg-green-50 border-green-200 animate-in slide-in-from-top-2">
+                  <Shield className="h-4 w-4 text-green-600" />
+                  <AlertDescription className="text-green-800 font-medium">
+                    交易成功完成！代币已到账
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {/* 错误提示 */}
+              {writeError && (
+                <Alert variant="destructive" className="mt-4 animate-in slide-in-from-top-2">
+                  <AlertDescription className="text-sm">
+                    {writeError.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 特性说明 */}
+          <div className="mt-8 grid grid-cols-3 gap-4">
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center">
+                <Zap className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="font-semibold text-gray-900 mb-1">极速交易</h3>
+              <p className="text-xs text-gray-600">链上实时确认</p>
+            </div>
+
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-green-500 to-emerald-600 rounded-full flex items-center justify-center">
+                <Shield className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="font-semibold text-gray-900 mb-1">安全可靠</h3>
+              <p className="text-xs text-gray-600">智能合约审计</p>
+            </div>
+
+            <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-purple-500 to-pink-600 rounded-full flex items-center justify-center">
+                <TrendingUp className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="font-semibold text-gray-900 mb-1">最优价格</h3>
+              <p className="text-xs text-gray-600">智能路由算法</p>
+            </div>
+          </div>
+
+          {/* 底部说明 */}
+          <div className="mt-8 text-center text-sm text-gray-500">
+            <p>本平台采用 Uniswap V3 协议</p>
+            <p className="mt-1">提供最佳流动性和最低滑点</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 设置弹窗 */}
+      <SlippageSettings
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+        slippage={slippage}
+        setSlippage={setSlippage}
+      />
+    </div>
+  );
 }
