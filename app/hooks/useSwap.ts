@@ -1,197 +1,340 @@
+// hooks/useSwap.ts
 import { useState, useEffect, useCallback } from 'react';
-import { useAccount, useBalance, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { useAccount, useBalance, useReadContract, useReadContracts, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
 import { parseUnits, formatUnits, maxUint256, erc20Abi } from 'viem';
-import SWAP_ROUTER_ABI  from '../../contracts/abi/SwapRouter.json';
-import POOL_MANAGER_ABI  from '../../contracts/abi/PoolManager.json';
-import { TokenInfo } from '../types';
+import SWAP_ROUTER_ABI from '../../contracts/abi/SwapRouter.json';
+import POOL_MANAGER_ABI from '../../contracts/abi/PoolManager.json';
+import { useTokenStore } from '../stores/tokenStore';
+import { TokenInfo, PoolInfo } from '../types';
 
-// 合约地址配置
+// ======================== 常量定义 ========================
 const CONTRACT_ADDRESSES = {
-  poolManager: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`, 
-  swapRouter: process.env.NEXT_PUBLIC_SWAPROUTER as `0x${string}`, 
+  poolManager: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
+  swapRouter: process.env.NEXT_PUBLIC_SWAPROUTER as `0x${string}`,
 };
 
-// 代币配置
-const TOKENS = {
-  ETH: {
-    address: '0x0000000000000000000000000000000000000000',
-    symbol: 'ETH',
-    name: 'Ethereum',
-    decimals: 18,
-  },
-  USDC: {
-    address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
-    symbol: 'USDC',
-    name: 'USD Coin',
-    decimals: 6,
-  },
-  USDT: {
-    address: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
-    symbol: 'USDT',
-    name: 'Tether USD',
-    decimals: 6,
-  },
-  DAI: {
-    address: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
-    symbol: 'DAI',
-    name: 'Dai Stablecoin',
-    decimals: 18,
-  },
-};
+const NATIVE_TOKEN_ADDRESS = '0x0000000000000000000000000000000000000000';
 
+// ======================== 类型定义 ========================
+interface SwapState {
+  fromToken: TokenInfo | null;
+  toToken: TokenInfo | null;
+  fromAmount: string;
+  toAmount: string;
+  slippage: number;
+  isLoading: boolean;
+  selectedPoolIndex: number | null;
+}
+
+// ======================== 主 Hook ========================
 export function useSwap() {
   const { address, isConnected } = useAccount();
-  const { writeContract, data: hash, error: writeError } = useWriteContract();
+  const { tokens,tokensArray, getTokenDecimals } = useTokenStore();
+  console.log("【测试】tokensArray:", tokensArray)
   
-  const [fromToken, setFromToken] = useState<TokenInfo>(TOKENS.ETH);
-  const [toToken, setToToken] = useState<TokenInfo>(TOKENS.USDC);
-  const [fromAmount, setFromAmount] = useState('');
-  const [toAmount, setToAmount] = useState('');
-  const [slippage, setSlippage] = useState(0.5);
-  const [isLoading, setIsLoading] = useState(false);
-  const [indexPath, setIndexPath] = useState<number[]>([0]);
-
-  // 获取用户代币余额
-  const { data: fromTokenBalance } = useReadContract({
-    address: fromToken.address !== TOKENS.ETH.address ? fromToken.address as `0x${string}` : undefined,
-    abi: erc20Abi,
-    functionName: 'balanceOf',
-    args: [address!],
-    query: { enabled: isConnected && fromToken.address !== TOKENS.ETH.address },
+  // -------------------- 1. 状态管理 --------------------
+  const [state, setState] = useState<SwapState>({
+    fromToken: null,
+    toToken: null,
+    fromAmount: '',
+    toAmount: '',
+    slippage: 0.5,
+    isLoading: false,
+    selectedPoolIndex: null,
   });
 
-  const { data: toTokenBalance } = useReadContract({
-    address: toToken.address !== TOKENS.ETH.address ? toToken.address as `0x${string}` : undefined,
-    abi: erc20Abi,
-    functionName: 'balanceOf',
-    args: [address!],
-    query: { enabled: isConnected && toToken.address !== TOKENS.ETH.address },
-  });
+  // -------------------- 2. 初始化默认代币 --------------------
+  useEffect(() => {
+    if (Array.isArray(tokensArray) && tokensArray.length >= 2 && !state.fromToken && !state.toToken) {
+      setState(prev => ({
+        ...prev,
+        fromToken: tokensArray[0],
+        toToken: tokensArray[1],
+      }));
+    }
+  }, [tokensArray, state.fromToken, state.toToken]);
 
-  // 获取 ETH 余额 这个直接使用 wagmi 提供的 useBalance
-  const { data: ethBalance } = useBalance({
-    address: address!,
-    query: { enabled: isConnected },
-  });
+  // ==================== 数据获取 ====================
 
-  // 获取授权状态
-  const { data: allowance } = useReadContract({
-    address: fromToken.address !== TOKENS.ETH.address ? fromToken.address as `0x${string}` : undefined,
-    abi: erc20Abi,
-    functionName: 'allowance',
-    args: [address!, CONTRACT_ADDRESSES.swapRouter as `0x${string}`],
-    query: { enabled: isConnected && fromToken.address !== TOKENS.ETH.address },
-  });
-
-  // 获取所有池子信息
+  // 【数据1】获取所有池子信息
   const { data: allPools } = useReadContract({
-    address: CONTRACT_ADDRESSES.poolManager as `0x${string}`,
+    address: CONTRACT_ADDRESSES.poolManager,
     abi: POOL_MANAGER_ABI,
     functionName: 'getAllPools',
   });
 
-  // 获取最佳池子索引
-  useEffect(() => {
-    if (!allPools || !Array.isArray(allPools) || !fromToken || !toToken) return;
+  // 【数据2】获取用户代币余额
+  const { data: fromTokenBalance } = useBalance({
+    address: address,
+    token: state.fromToken?.address !== NATIVE_TOKEN_ADDRESS 
+      ? state.fromToken?.address as `0x${string}` 
+      : undefined,
+    query: { 
+      enabled: isConnected && !!state.fromToken 
+    },
+  });
 
-    const sortTokens = (tokenA: string, tokenB: string): [string, string] => {
-      const tokenALower = tokenA.toLowerCase();
-      const tokenBLower = tokenB.toLowerCase();
-      return tokenALower < tokenBLower ? [tokenA, tokenB] : [tokenB, tokenA];
-    };
+  const { data: toTokenBalance } = useBalance({
+    address: address,
+    token: state.toToken?.address !== NATIVE_TOKEN_ADDRESS 
+      ? state.toToken?.address as `0x${string}` 
+      : undefined,
+    query: { 
+      enabled: isConnected && !!state.toToken 
+    },
+  });
 
-    const [token0, token1] = sortTokens(fromToken.address, toToken.address);
-    
-    let bestPool = null;
+  // 【数据3】检查代币授权状态
+  const { data: allowance } = useReadContract({
+    address: state.fromToken?.address as `0x${string}`,
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: [address!, CONTRACT_ADDRESSES.swapRouter],
+    query: { 
+      enabled: isConnected && 
+               !!state.fromToken && 
+               state.fromToken.address !== NATIVE_TOKEN_ADDRESS 
+    },
+  });
+
+  // 【数据4】获取真实报价（调用合约）
+  const { data: quoteData, refetch: refetchQuote } = useReadContract({
+    address: CONTRACT_ADDRESSES.swapRouter,
+    abi: SWAP_ROUTER_ABI,
+    functionName: 'quoteExactInput',
+    args: state.fromToken && state.toToken && state.fromAmount && state.selectedPoolIndex !== null
+      ? [
+          {
+            tokenIn: state.fromToken.address as `0x${string}`,
+            tokenOut: state.toToken.address as `0x${string}`,
+            indexPath: [state.selectedPoolIndex],
+            amountIn: parseUnits(state.fromAmount, state.fromToken.decimals),
+            sqrtPriceLimitX96: BigInt(0),
+          }
+        ]
+      : undefined,
+    query: {
+      enabled: !!state.fromToken && 
+               !!state.toToken && 
+               !!state.fromAmount && 
+               parseFloat(state.fromAmount) > 0 &&
+               state.selectedPoolIndex !== null,
+    },
+  });
+
+  // ==================== 合约操作 ====================
+
+  const { writeContract, data: txHash, error: writeError } = useWriteContract();
+
+  const { isLoading: isConfirming, isSuccess: isConfirmed } = useWaitForTransactionReceipt({
+    hash: txHash,
+  });
+
+  // ==================== 业务逻辑 ====================
+
+  // 【逻辑1】查找最佳池子
+  const findBestPool = useCallback((tokenA: string, tokenB: string): PoolInfo | null => {
+    if (!allPools || !Array.isArray(allPools)) return null;
+
+    // 排序代币地址（Uniswap 要求 token0 < token1）
+    const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase() 
+      ? [tokenA, tokenB] 
+      : [tokenB, tokenA];
+
+    let bestPool: PoolInfo | null = null;
     let maxLiquidity = BigInt(0);
 
-    for (const pool of allPools) {
-      if (pool.token0 === token0 && pool.token1 === token1) {
-        if (pool.liquidity > maxLiquidity) {
-          maxLiquidity = pool.liquidity;
+    for (const pool of allPools as PoolInfo[]) {
+      if (pool.token0.toLowerCase() === token0.toLowerCase() && 
+          pool.token1.toLowerCase() === token1.toLowerCase()) {
+        const liquidity = BigInt(pool.liquidity.toString());
+        if (liquidity > maxLiquidity) {
+          maxLiquidity = liquidity;
           bestPool = pool;
         }
       }
     }
 
-    if (bestPool) {
-      setIndexPath([bestPool.index]);
-    }
-  }, [allPools, fromToken, toToken]);
+    return bestPool;
+  }, [allPools]);
 
-  // 获取报价，需要调用合约进行
-  const getQuote = useCallback(async (amount: string) => {
-    if (!amount || parseFloat(amount) <= 0 || !indexPath.length) {
-      setToAmount('');
+  // 【逻辑2】自动选择最佳池子
+  useEffect(() => {
+    if (!state.fromToken || !state.toToken) return;
+
+    const bestPool = findBestPool(state.fromToken.address, state.toToken.address);
+    
+    if (bestPool) {
+      setState(prev => ({
+        ...prev,
+        selectedPoolIndex: bestPool.index,
+      }));
+    } else {
+      setState(prev => ({
+        ...prev,
+        selectedPoolIndex: null,
+        toAmount: '',
+      }));
+    }
+  }, [state.fromToken, state.toToken, findBestPool]);
+
+  // 【逻辑3】更新报价结果
+  useEffect(() => {
+    if (quoteData && state.toToken) {
+      const amountOut = formatUnits(
+        quoteData as bigint, 
+        state.toToken.decimals
+      );
+      setState(prev => ({
+        ...prev,
+        toAmount: parseFloat(amountOut).toFixed(6),
+        isLoading: false,
+      }));
+    } else if (!state.fromAmount || parseFloat(state.fromAmount) <= 0) {
+      setState(prev => ({
+        ...prev,
+        toAmount: '',
+        isLoading: false,
+      }));
+    }
+  }, [quoteData, state.toToken, state.fromAmount]);
+
+  // 【逻辑4】输入金额变化时获取报价
+  useEffect(() => {
+    if (!state.fromAmount || parseFloat(state.fromAmount) <= 0) {
+      setState(prev => ({ ...prev, toAmount: '', isLoading: false }));
+      return;
+    }
+
+    setState(prev => ({ ...prev, isLoading: true }));
+    
+    const timeoutId = setTimeout(() => {
+      refetchQuote();
+    }, 500); // 防抖 500ms
+
+    return () => clearTimeout(timeoutId);
+  }, [state.fromAmount, state.selectedPoolIndex, refetchQuote]);
+
+  // 【逻辑5】计算是否需要授权
+  const needsApproval = 
+    state.fromToken?.address !== NATIVE_TOKEN_ADDRESS &&
+    allowance !== undefined &&
+    typeof allowance === 'bigint' &&
+    parseFloat(state.fromAmount) > 0 &&
+    state.fromToken &&
+    allowance < parseUnits(state.fromAmount, state.fromToken.decimals);
+
+  // ==================== 操作函数 ====================
+
+  // 【操作1】设置输入金额
+  const setFromAmount = useCallback((value: string) => {
+    // 只允许数字和小数点
+    if (!/^\d*\.?\d*$/.test(value)) return;
+    
+    setState(prev => ({
+      ...prev,
+      fromAmount: value,
+    }));
+  }, []);
+
+  // 【操作2】设置代币
+  const setFromToken = useCallback((token: TokenInfo) => {
+    setState(prev => ({
+      ...prev,
+      fromToken: token,
+      fromAmount: '',
+      toAmount: '',
+    }));
+  }, []);
+
+  const setToToken = useCallback((token: TokenInfo) => {
+    setState(prev => ({
+      ...prev,
+      toToken: token,
+      toAmount: '',
+    }));
+  }, []);
+
+  // 【操作3】切换代币
+  const switchTokens = useCallback(() => {
+    setState(prev => ({
+      ...prev,
+      fromToken: prev.toToken,
+      toToken: prev.fromToken,
+      fromAmount: prev.toAmount,
+      toAmount: prev.fromAmount,
+    }));
+  }, []);
+
+  // 【操作4】设置最大金额
+  const setMaxAmount = useCallback(() => {
+    if (!fromTokenBalance) return;
+
+    let maxAmount = parseFloat(formatUnits(
+      fromTokenBalance.value,
+      fromTokenBalance.decimals
+    ));
+
+    // 如果是原生代币，留一些作为 gas
+    if (state.fromToken?.address === NATIVE_TOKEN_ADDRESS) {
+      maxAmount = maxAmount * 0.99;
+    }
+
+    setState(prev => ({
+      ...prev,
+      fromAmount: maxAmount.toFixed(6),
+    }));
+  }, [fromTokenBalance, state.fromToken]);
+
+  // 【操作5】设置滑点
+  const setSlippage = useCallback((value: number) => {
+    setState(prev => ({
+      ...prev,
+      slippage: value,
+    }));
+  }, []);
+
+  // 【操作6】授权代币
+  const approveToken = useCallback(async () => {
+    if (!address || !state.fromToken || state.fromToken.address === NATIVE_TOKEN_ADDRESS) {
       return;
     }
 
     try {
-      setIsLoading(true);
-      
-      // 这里模拟报价，实际应该调用 quoteExactInput
-      // 注意: 由于 wagmi 的 useReadContract 对复杂参数支持有限，这里使用模拟数据
-      const simulatedRate = fromToken.symbol === 'ETH' && toToken.symbol === 'USDC' ? 3000 : 
-                           fromToken.symbol === 'USDC' && toToken.symbol === 'ETH' ? 0.000333 : 1;
-      
-      const estimatedAmount = parseFloat(amount) * simulatedRate;
-      setToAmount(estimatedAmount.toFixed(6));
-    } catch (error) {
-      console.error('获取报价失败:', error);
-      setToAmount('');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [fromToken, toToken, indexPath]);
-
-  // 当输入金额变化时获取报价
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      getQuote(fromAmount);
-    }, 500);
-
-    return () => clearTimeout(timeoutId);
-  }, [fromAmount, getQuote]);
-
-  // 代币授权
-  const approveToken = useCallback(async () => {
-    if (!address || fromToken.address === TOKENS.ETH.address) return;
-
-    try {
       writeContract({
-        address: fromToken.address as `0x${string}`,
+        address: state.fromToken.address as `0x${string}`,
         abi: erc20Abi,
         functionName: 'approve',
-        args: [CONTRACT_ADDRESSES.swapRouter as `0x${string}`, maxUint256],
+        args: [CONTRACT_ADDRESSES.swapRouter, maxUint256],
       });
     } catch (error) {
       console.error('授权失败:', error);
+      throw error;
     }
-  }, [address, fromToken, writeContract]);
+  }, [address, state.fromToken, writeContract]);
 
-  const needsApproval = fromToken.address !== TOKENS.ETH.address && 
-    allowance !== undefined && 
-    typeof allowance === 'bigint' && 
-    parseFloat(fromAmount) > 0 && 
-    allowance < parseUnits(fromAmount, fromToken.decimals);
-
-  // 执行交换
+  // 【操作7】执行交换
   const executeSwap = useCallback(async () => {
-    if (!address || !fromAmount || !toAmount || !indexPath.length) return;
+    if (!address || 
+        !state.fromToken || 
+        !state.toToken || 
+        !state.fromAmount || 
+        !state.toAmount ||
+        state.selectedPoolIndex === null) {
+      return;
+    }
 
     try {
-      setIsLoading(true);
-      
-      const amountIn = parseUnits(fromAmount, fromToken.decimals);
+      const amountIn = parseUnits(state.fromAmount, state.fromToken.decimals);
       const amountOutMin = parseUnits(
-        (parseFloat(toAmount) * (100 - slippage) / 100).toString(),
-        toToken.decimals
+        (parseFloat(state.toAmount) * (100 - state.slippage) / 100).toString(),
+        state.toToken.decimals
       );
 
       const params = {
-        tokenIn: fromToken.address as `0x${string}`,
-        tokenOut: toToken.address as `0x${string}`,
-        indexPath: indexPath,
+        tokenIn: state.fromToken.address as `0x${string}`,
+        tokenOut: state.toToken.address as `0x${string}`,
+        indexPath: [state.selectedPoolIndex],
         recipient: address as `0x${string}`,
         deadline: BigInt(Math.floor(Date.now() / 1000) + 20 * 60), // 20分钟
         amountIn: amountIn,
@@ -200,85 +343,92 @@ export function useSwap() {
       };
 
       writeContract({
-        address: CONTRACT_ADDRESSES.swapRouter as `0x${string}`,
+        address: CONTRACT_ADDRESSES.swapRouter,
         abi: SWAP_ROUTER_ABI,
         functionName: 'exactInput',
         args: [params],
-        value: fromToken.address === TOKENS.ETH.address ? amountIn : BigInt(0),
+        value: state.fromToken.address === NATIVE_TOKEN_ADDRESS ? amountIn : BigInt(0),
       });
     } catch (error) {
       console.error('交换失败:', error);
-    } finally {
-      setIsLoading(false);
+      throw error;
     }
-  }, [address, fromToken, toToken, fromAmount, toAmount, slippage, indexPath, writeContract]);
+  }, [address, state, writeContract]);
 
-  // 监听交易状态
-  const { isLoading: isConfirming, isSuccess: isConfirmed } = useWaitForTransactionReceipt({
-    hash,
-  });
-
-  // 交易确认后重置状态
+  // 【操作8】交易确认后重置
   useEffect(() => {
     if (isConfirmed) {
-      setFromAmount('');
-      setToAmount('');
+      setState(prev => ({
+        ...prev,
+        fromAmount: '',
+        toAmount: '',
+      }));
     }
   }, [isConfirmed]);
 
-  // 切换代币
-  const switchTokens = useCallback(() => {
-    setFromToken(toToken);
-    setToToken(fromToken);
-    setFromAmount(toAmount);
-    setToAmount(fromAmount);
-  }, [fromToken, toToken, fromAmount, toAmount]);
+  // ==================== 辅助函数 ====================
 
-  // 设置最大金额
-  const setMaxAmount = useCallback(() => {
-    if (!isConnected) return;
-
-    let balance;
-    if (fromToken.address === TOKENS.ETH.address) {
-      balance = ethBalance && typeof ethBalance === 'bigint' ? parseFloat(formatUnits(ethBalance, 18)) * 0.99 : 0; // 留一点 ETH 作为 gas
-    } else {
-      balance = fromTokenBalance && typeof fromTokenBalance === 'bigint' ? parseFloat(formatUnits(fromTokenBalance, fromToken.decimals)) : 0;
-    }
-
-    setFromAmount(balance.toString());
-  }, [isConnected, fromToken, ethBalance, fromTokenBalance]);
-
-  // 格式化余额显示
-  const formatBalance = (balance: string) => {
+  const formatBalance = useCallback((balance: string): string => {
     const num = parseFloat(balance);
     if (num === 0) return '0';
-    if (num < 0.001) return '<0.001';
+    if (num < 0.000001) return '<0.000001';
     return num.toFixed(6);
-  };
+  }, []);
 
+  const getExchangeRate = useCallback((): string => {
+    if (!state.fromAmount || !state.toAmount || 
+        parseFloat(state.fromAmount) === 0 || 
+        parseFloat(state.toAmount) === 0) {
+      return '0';
+    }
+    
+    const rate = parseFloat(state.toAmount) / parseFloat(state.fromAmount);
+    return rate.toFixed(6);
+  }, [state.fromAmount, state.toAmount]);
+
+  // ==================== 返回值 ====================
   return {
-    fromToken,
-    setFromToken,
-    toToken,
-    setToToken,
-    fromAmount,
-    setFromAmount,
-    toAmount,
-    slippage,
-    setSlippage,
-    isLoading: isLoading || isConfirming,
+    // 状态
+    fromToken: state.fromToken,
+    toToken: state.toToken,
+    fromAmount: state.fromAmount,
+    toAmount: state.toAmount,
+    slippage: state.slippage,
+    isLoading: state.isLoading || isConfirming,
     isConnected,
-    fromTokenBalance: fromTokenBalance && typeof fromTokenBalance === 'bigint' ? formatUnits(fromTokenBalance, fromToken.decimals) : '0',
-    toTokenBalance: toTokenBalance && typeof toTokenBalance === 'bigint' ? formatUnits(toTokenBalance, toToken.decimals) : '0',
-    ethBalance: ethBalance && typeof ethBalance === 'bigint' ? formatUnits(ethBalance, 18) : '0',
+    selectedPoolIndex: state.selectedPoolIndex,
+
+    // 余额
+    fromTokenBalance: fromTokenBalance 
+      ? formatUnits(fromTokenBalance.value, fromTokenBalance.decimals)
+      : '0',
+    toTokenBalance: toTokenBalance 
+      ? formatUnits(toTokenBalance.value, toTokenBalance.decimals)
+      : '0',
+
+    // 授权和交易状态
     needsApproval,
-    approveToken,
-    executeSwap,
+    isConfirmed,
+    txHash,
+    writeError,
+
+    // 操作函数
+    setFromToken,
+    setToToken,
+    setFromAmount,
+    setSlippage,
     switchTokens,
     setMaxAmount,
-    isConfirmed,
-    writeError,
+    approveToken,
+    executeSwap,
+
+    // 辅助函数
     formatBalance,
-    tokens: TOKENS,
+    getExchangeRate,
+
+    // 数据
+    tokens,
+    tokensArray,
+    allPools: allPools as PoolInfo[] | undefined,
   };
 }

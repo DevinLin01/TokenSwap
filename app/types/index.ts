@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-10-22 20:31:56
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-24 08:58:39
+ * @LastEditTime: 2025-10-28 16:30:07
  */
 // types/index.ts
 export interface PoolInfo {
@@ -57,4 +57,9 @@ export interface PositionInfo {
   feeGrowthInside0LastX128: string;
   feeGrowthInside1LastX128: string;
   status: 'Active' | 'Pending' | 'Closed';
+}
+
+export type Pair = {
+  token0: string;
+  token1: string;
 }

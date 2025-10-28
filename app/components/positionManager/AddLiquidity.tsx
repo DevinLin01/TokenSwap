@@ -34,7 +34,7 @@ interface AddLiquidityProps {
 export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     // -------------------- 1. Hooks 和基础状态 --------------------
     const { address, isConnected } = useAccount();
-    const { getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
+    const { tokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
 
     // -------------------- 2. 表单状态 --------------------
     const [formData, setFormData] = useState<AddLiquidityForm>({

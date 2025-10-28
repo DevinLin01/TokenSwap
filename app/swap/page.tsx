@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ArrowDown, Settings } from 'lucide-react';
 import { useSwap } from '../hooks/useSwap';
 import { TokenInfo } from '../types';
+import { useTokens } from '../hooks/useTokens';
 
 function TokenSelect({selectedToken, onTokenSelect, tokens, disabled = false,}: {
   selectedToken: TokenInfo;
@@ -117,6 +118,7 @@ function SettingsModal({
 }
 
 export default function SwapPage() {
+  const { tokens: tokensData, error } = useTokens();
   const {
     fromToken,
     setFromToken,
@@ -138,6 +140,7 @@ export default function SwapPage() {
     setMaxAmount,
     isConfirmed,
     formatBalance,
+    tokensArray,
     tokens,
   } = useSwap();
 
@@ -171,6 +174,11 @@ export default function SwapPage() {
       executeSwap();
     }
   };
+
+    // 确保代币存在才渲染
+  if (!fromToken || !toToken) {
+    return <div>Loading...</div>;
+  }
 
   {/* swap页面 */}
   return (
