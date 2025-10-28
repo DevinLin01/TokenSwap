@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-09-17 22:20:56
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-24 15:35:11
+ * @LastEditTime: 2025-10-28 15:25:00
  */
 // components/Header.tsx
 'use client'; // 如果需要在组件中使用 React 状态或事件处理，则需添加
@@ -51,7 +51,7 @@ export default function Header() {
           { href: '/pool', label: 'Pool' },
           { href: '/positions', label: 'Positions' },
           { href: '/test', label: 'Pool_x' },
-          { href: '/swap', label: 'Positions_x' }
+          { href: '/swap', label: 'Swap_x' }
         ].map(({ href, label }) => (
           <Link
             key={href}
