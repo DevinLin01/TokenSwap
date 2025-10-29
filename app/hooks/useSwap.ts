@@ -7,6 +7,9 @@ import POOL_MANAGER_ABI from '../../contracts/abi/PoolManager.json';
 import { useTokenStore } from '../stores/tokenStore';
 import { TokenInfo, PoolInfo } from '../types';
 
+import { simulateContract } from 'viem/actions';
+
+
 // ======================== 常量定义 ========================
 const CONTRACT_ADDRESSES = {
   poolManager: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
@@ -29,9 +32,8 @@ interface SwapState {
 // ======================== 主 Hook ========================
 export function useSwap() {
   const { address, isConnected } = useAccount();
-  const { tokens,tokensArray, getTokenDecimals } = useTokenStore();
-  console.log("【测试】tokensArray:", tokensArray)
-  
+  const { tokens, tokensArray, getTokenDecimals } = useTokenStore();
+
   // -------------------- 1. 状态管理 --------------------
   const [state, setState] = useState<SwapState>({
     fromToken: null,
@@ -42,6 +44,8 @@ export function useSwap() {
     isLoading: false,
     selectedPoolIndex: null,
   });
+
+  const [selectedPool, setSelectedPool] = useState<PoolInfo | null>(null);
 
   // -------------------- 2. 初始化默认代币 --------------------
   useEffect(() => {
@@ -56,6 +60,7 @@ export function useSwap() {
 
   // ==================== 数据获取 ====================
 
+
   // 【数据1】获取所有池子信息
   const { data: allPools } = useReadContract({
     address: CONTRACT_ADDRESSES.poolManager,
@@ -66,21 +71,21 @@ export function useSwap() {
   // 【数据2】获取用户代币余额
   const { data: fromTokenBalance } = useBalance({
     address: address,
-    token: state.fromToken?.address !== NATIVE_TOKEN_ADDRESS 
-      ? state.fromToken?.address as `0x${string}` 
+    token: state.fromToken?.address !== NATIVE_TOKEN_ADDRESS
+      ? state.fromToken?.address as `0x${string}`
       : undefined,
-    query: { 
-      enabled: isConnected && !!state.fromToken 
+    query: {
+      enabled: isConnected && !!state.fromToken
     },
   });
 
   const { data: toTokenBalance } = useBalance({
     address: address,
-    token: state.toToken?.address !== NATIVE_TOKEN_ADDRESS 
-      ? state.toToken?.address as `0x${string}` 
+    token: state.toToken?.address !== NATIVE_TOKEN_ADDRESS
+      ? state.toToken?.address as `0x${string}`
       : undefined,
-    query: { 
-      enabled: isConnected && !!state.toToken 
+    query: {
+      enabled: isConnected && !!state.toToken
     },
   });
 
@@ -90,35 +95,69 @@ export function useSwap() {
     abi: erc20Abi,
     functionName: 'allowance',
     args: [address!, CONTRACT_ADDRESSES.swapRouter],
-    query: { 
-      enabled: isConnected && 
-               !!state.fromToken && 
-               state.fromToken.address !== NATIVE_TOKEN_ADDRESS 
+    query: {
+      enabled: isConnected &&
+        !!state.fromToken &&
+        state.fromToken.address !== NATIVE_TOKEN_ADDRESS
     },
   });
 
+  // 【错误写法】计算 sqrtPriceLimitX96_，按不同情况考虑token0和token1的顺序
+  // const getSqrtPriceLimitX96 = useCallback(() => {
+  //   if (!selectedPool || !state.fromToken || !state.toToken) return BigInt(0);
+  //   const sqrtPriceX96_Big = BigInt(selectedPool.sqrtPriceX96);
+  //   const res = state.fromToken.address.toLowerCase() < state.toToken.address.toLowerCase()
+  //     ? sqrtPriceX96_Big * BigInt(9) / BigInt(10)
+  //     : ((BigInt(1) / sqrtPriceX96_Big) * BigInt(9) / BigInt(10));
+  //   return res;
+  // }, [selectedPool, state.fromToken, state.toToken]);
+
+  // 你完全不需要去 1 / sqrtPriceX96，因为对于 swap 来说，方向只是 “价格往上或往下移动” 而已。
+  const getSqrtPriceLimitX96 = useCallback(() => {
+    if (!selectedPool || !state.fromToken || !state.toToken) return BigInt(0);
+
+    const sqrtPriceX96_Big = BigInt(selectedPool.sqrtPriceX96);
+
+    // 判断 swap 方向
+    const zeroForOne =
+      state.fromToken.address.toLowerCase() <
+      state.toToken.address.toLowerCase();
+
+    // zeroForOne => 价格下降, 取略小值; 反之略大值
+    const delta = sqrtPriceX96_Big / BigInt(20); // ±5%
+    const res = zeroForOne
+      ? sqrtPriceX96_Big - delta
+      : sqrtPriceX96_Big + delta;
+
+    console.log('√ 当前sqrtPriceX96:', sqrtPriceX96_Big.toString());
+    console.log('√ sqrtPriceLimitX96:', res.toString());
+    return res;
+  }, [selectedPool, state.fromToken, state.toToken]);
+
+
   // 【数据4】获取真实报价（调用合约）
-  const { data: quoteData, refetch: refetchQuote } = useReadContract({
+  const { data: quoteData, refetch: refetchQuote, isLoading: quoteLoading, error } = useReadContract({
     address: CONTRACT_ADDRESSES.swapRouter,
     abi: SWAP_ROUTER_ABI,
     functionName: 'quoteExactInput',
     args: state.fromToken && state.toToken && state.fromAmount && state.selectedPoolIndex !== null
       ? [
-          {
-            tokenIn: state.fromToken.address as `0x${string}`,
-            tokenOut: state.toToken.address as `0x${string}`,
-            indexPath: [state.selectedPoolIndex],
-            amountIn: parseUnits(state.fromAmount, state.fromToken.decimals),
-            sqrtPriceLimitX96: BigInt(0),
-          }
-        ]
+        {
+          tokenIn: state.fromToken.address as `0x${string}`,
+          tokenOut: state.toToken.address as `0x${string}`,
+          indexPath: [state.selectedPoolIndex],//需要过滤掉无效的池子
+          amountIn: parseUnits(state.fromAmount, state.fromToken.decimals),
+          // 踩坑了，这里不能一概传0，必须要根据当前价格计算一个合理的限制
+          sqrtPriceLimitX96: getSqrtPriceLimitX96(), // ✅ 合理限制
+        }
+      ]
       : undefined,
     query: {
-      enabled: !!state.fromToken && 
-               !!state.toToken && 
-               !!state.fromAmount && 
-               parseFloat(state.fromAmount) > 0 &&
-               state.selectedPoolIndex !== null,
+      enabled: !!state.fromToken &&
+        !!state.toToken &&
+        !!state.fromAmount &&
+        parseFloat(state.fromAmount) > 0 &&
+        state.selectedPoolIndex !== null,
     },
   });
 
@@ -132,21 +171,21 @@ export function useSwap() {
 
   // ==================== 业务逻辑 ====================
 
-  // 【逻辑1】查找最佳池子
+  // 【逻辑1】查找最佳池子。流动性最大的
   const findBestPool = useCallback((tokenA: string, tokenB: string): PoolInfo | null => {
     if (!allPools || !Array.isArray(allPools)) return null;
 
     // 排序代币地址（Uniswap 要求 token0 < token1）
-    const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase() 
-      ? [tokenA, tokenB] 
+    const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase()
+      ? [tokenA, tokenB]
       : [tokenB, tokenA];
 
     let bestPool: PoolInfo | null = null;
     let maxLiquidity = BigInt(0);
 
     for (const pool of allPools as PoolInfo[]) {
-      if (pool.token0.toLowerCase() === token0.toLowerCase() && 
-          pool.token1.toLowerCase() === token1.toLowerCase()) {
+      if (pool.token0.toLowerCase() === token0.toLowerCase() &&
+        pool.token1.toLowerCase() === token1.toLowerCase()) {
         const liquidity = BigInt(pool.liquidity.toString());
         if (liquidity > maxLiquidity) {
           maxLiquidity = liquidity;
@@ -163,12 +202,14 @@ export function useSwap() {
     if (!state.fromToken || !state.toToken) return;
 
     const bestPool = findBestPool(state.fromToken.address, state.toToken.address);
-    
+    console.log('[001] bestPool', bestPool)
+
     if (bestPool) {
       setState(prev => ({
         ...prev,
         selectedPoolIndex: bestPool.index,
       }));
+      setSelectedPool(bestPool);
     } else {
       setState(prev => ({
         ...prev,
@@ -182,7 +223,7 @@ export function useSwap() {
   useEffect(() => {
     if (quoteData && state.toToken) {
       const amountOut = formatUnits(
-        quoteData as bigint, 
+        quoteData as bigint,
         state.toToken.decimals
       );
       setState(prev => ({
@@ -206,8 +247,8 @@ export function useSwap() {
       return;
     }
 
-    setState(prev => ({ ...prev, isLoading: true }));
-    
+    setState(prev => ({ ...prev, }));
+
     const timeoutId = setTimeout(() => {
       refetchQuote();
     }, 500); // 防抖 500ms
@@ -216,7 +257,7 @@ export function useSwap() {
   }, [state.fromAmount, state.selectedPoolIndex, refetchQuote]);
 
   // 【逻辑5】计算是否需要授权
-  const needsApproval = 
+  const needsApproval =
     state.fromToken?.address !== NATIVE_TOKEN_ADDRESS &&
     allowance !== undefined &&
     typeof allowance === 'bigint' &&
@@ -230,7 +271,7 @@ export function useSwap() {
   const setFromAmount = useCallback((value: string) => {
     // 只允许数字和小数点
     if (!/^\d*\.?\d*$/.test(value)) return;
-    
+
     setState(prev => ({
       ...prev,
       fromAmount: value,
@@ -315,12 +356,12 @@ export function useSwap() {
 
   // 【操作7】执行交换
   const executeSwap = useCallback(async () => {
-    if (!address || 
-        !state.fromToken || 
-        !state.toToken || 
-        !state.fromAmount || 
-        !state.toAmount ||
-        state.selectedPoolIndex === null) {
+    if (!address ||
+      !state.fromToken ||
+      !state.toToken ||
+      !state.fromAmount ||
+      !state.toAmount ||
+      state.selectedPoolIndex === null) {
       return;
     }
 
@@ -338,9 +379,12 @@ export function useSwap() {
         recipient: address as `0x${string}`,
         deadline: BigInt(Math.floor(Date.now() / 1000) + 20 * 60), // 20分钟
         amountIn: amountIn,
+        // 这里是不是有了amountOutMinimum就可以将sqrtPriceLimitX96设置为0了？？实践证明是错误的，也不能为0，还要考虑token0和token1的顺序：sqrtPriceLimitX96 或者 1/sqrtPriceLimitX96
         amountOutMinimum: amountOutMin,
-        sqrtPriceLimitX96: BigInt(0),
+        sqrtPriceLimitX96: getSqrtPriceLimitX96(), // ✅ 合理限制
       };
+
+      console.log('[swap params]', params)
 
       writeContract({
         address: CONTRACT_ADDRESSES.swapRouter,
@@ -376,12 +420,12 @@ export function useSwap() {
   }, []);
 
   const getExchangeRate = useCallback((): string => {
-    if (!state.fromAmount || !state.toAmount || 
-        parseFloat(state.fromAmount) === 0 || 
-        parseFloat(state.toAmount) === 0) {
+    if (!state.fromAmount || !state.toAmount ||
+      parseFloat(state.fromAmount) === 0 ||
+      parseFloat(state.toAmount) === 0) {
       return '0';
     }
-    
+
     const rate = parseFloat(state.toAmount) / parseFloat(state.fromAmount);
     return rate.toFixed(6);
   }, [state.fromAmount, state.toAmount]);
@@ -399,10 +443,10 @@ export function useSwap() {
     selectedPoolIndex: state.selectedPoolIndex,
 
     // 余额
-    fromTokenBalance: fromTokenBalance 
+    fromTokenBalance: fromTokenBalance
       ? formatUnits(fromTokenBalance.value, fromTokenBalance.decimals)
       : '0',
-    toTokenBalance: toTokenBalance 
+    toTokenBalance: toTokenBalance
       ? formatUnits(toTokenBalance.value, toTokenBalance.decimals)
       : '0',
 

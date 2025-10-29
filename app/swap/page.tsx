@@ -1,33 +1,18 @@
 'use client';
 
 import { useState } from 'react';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { ArrowDownUp, Settings, X, Info, TrendingUp, Zap, Shield } from 'lucide-react';
 import { useSwap } from '../hooks/useSwap';
 import { TokenInfo } from '../types';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-// ======================== 滑点设置组件 ========================
-function SlippageSettings({
-  isOpen,
-  onClose,
-  slippage,
-  setSlippage,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  slippage: number;
-  setSlippage: (value: number) => void;
-}) {
+// ======================== 滑点设置Dialog组件 ========================
+function SlippageSettings({ isOpen, onClose, slippage, setSlippage, }: { isOpen: boolean; onClose: () => void; slippage: number; setSlippage: (value: number) => void; }) {
   if (!isOpen) return null;
 
   const presetValues = [0.1, 0.5, 1.0, 3.0];
@@ -42,12 +27,7 @@ function SlippageSettings({
               <h3 className="text-xl font-bold text-gray-900">Transaction Settings</h3>
               <p className="text-sm text-gray-500 mt-1">Customize your transaction parameters</p>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onClose}
-              className="h-8 w-8 rounded-full hover:bg-gray-100"
-            >
+            <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 mt-[-60px] rounded-full bg-gray-100 hover:bg-gray-200 cursor-pointer">
               <X className="h-4 w-4" />
             </Button>
           </div>
@@ -55,28 +35,15 @@ function SlippageSettings({
           {/* 滑点容忍度 */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-gray-700">
-                Slippage Tolerance
-              </label>
-              <Badge variant="outline" className="text-xs">
-                {slippage}%
-              </Badge>
+              <label className="text-sm font-medium text-gray-700">Slippage Tolerance</label>
+              <Badge className="text-xs">{slippage}%</Badge>
             </div>
 
             {/* 预设选项 */}
             <div className="grid grid-cols-4 gap-2">
               {presetValues.map((value) => (
-                <Button
-                  key={value}
-                  variant={slippage === value ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setSlippage(value)}
-                  className={`${
-                    slippage === value
-                      ? 'bg-blue-600 hover:bg-blue-700'
-                      : 'hover:bg-gray-50'
-                  }`}
-                >
+                <Button key={value} variant={slippage === value ? "default" : "outline"} size="sm" onClick={() => setSlippage(value)}
+                  className={`${slippage === value ? 'bg-gray-600 text-white hover:bg-gray-700 cursor-pointer' : 'hover:bg-gray-50 cursor-pointer'}`}>
                   {value}%
                 </Button>
               ))}
@@ -84,19 +51,13 @@ function SlippageSettings({
 
             {/* 自定义输入 */}
             <div className="relative">
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                max="50"
-                value={slippage}
-                onChange={(e) => {
+              <input type="number" step="0.1" min="0.1" max="50" value={slippage} onChange={(e) => {
                   const value = parseFloat(e.target.value);
                   if (value >= 0.1 && value <= 50) {
                     setSlippage(value);
                   }
                 }}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-500 focus:border-transparent"
                 placeholder="Custom slippage"
               />
               <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
@@ -116,10 +77,7 @@ function SlippageSettings({
           </div>
 
           {/* 确认按钮 */}
-          <Button
-            onClick={onClose}
-            className="w-full mt-6 bg-blue-600 hover:bg-blue-700"
-          >
+          <Button onClick={onClose} className="w-full mt-6 bg-black text-white hover:bg-gray-700 cursor-pointer">
             Confirm Settings
           </Button>
         </CardContent>
@@ -130,58 +88,36 @@ function SlippageSettings({
 
 // ======================== 主页面组件 ========================
 export default function SwapPage() {
-  const {
-    fromToken,
-    toToken,
-    fromAmount,
-    toAmount,
-    slippage,
-    isLoading,
-    isConnected,
-    fromTokenBalance,
-    toTokenBalance,
-    needsApproval,
-    isConfirmed,
-    writeError,
-    setFromToken,
-    setToToken,
-    setFromAmount,
-    setSlippage,
-    switchTokens,
-    setMaxAmount,
-    approveToken,
-    executeSwap,
-    formatBalance,
-    getExchangeRate,
-    tokens,
-    tokensArray
-  } = useSwap();
+  const { fromToken, toToken, fromAmount, toAmount, slippage, isLoading, isConnected, fromTokenBalance, toTokenBalance, needsApproval, isConfirmed, writeError,
+    setFromToken, setToToken, setFromAmount, setSlippage, switchTokens, setMaxAmount, approveToken, executeSwap, formatBalance, getExchangeRate, tokens, tokensArray } = useSwap();
 
+  // 滑点设置弹窗开关状态
   const [showSettings, setShowSettings] = useState(false);
+  const { openConnectModal } = useConnectModal();
 
   // ==================== 业务逻辑 ====================
 
   // 获取按钮状态
   const getButtonState = () => {
     if (!isConnected) {
-      return { text: '连接钱包', disabled: false, variant: 'default' as const };
+      return { text: 'Connect Wallet', disabled: false, variant: 'default' as const };
     }
     if (!fromAmount || parseFloat(fromAmount) <= 0) {
-      return { text: '请输入金额', disabled: true, variant: 'secondary' as const };
+      return { text: 'Please Enter Amount', disabled: true, variant: 'secondary' as const };
     }
     if (!fromToken || !toToken) {
-      return { text: '请选择代币', disabled: true, variant: 'secondary' as const };
+      return { text: 'Please Select The From Token', disabled: true, variant: 'secondary' as const };
     }
     if (parseFloat(fromAmount) > parseFloat(fromTokenBalance)) {
-      return { text: '余额不足', disabled: true, variant: 'destructive' as const };
+      return { text: 'Insufficient Balance', disabled: true, variant: 'destructive' as const };
     }
     if (needsApproval) {
-      return { text: `授权 ${fromToken.symbol}`, disabled: false, variant: 'default' as const };
+      return { text: `Approve ${fromToken.symbol}`, disabled: false, variant: 'default' as const };
     }
     if (!toAmount || parseFloat(toAmount) <= 0) {
-      return { text: '暂无报价', disabled: true, variant: 'secondary' as const };
+      return { text: 'No Quote Available', disabled: true, variant: 'secondary' as const };
     }
-    return { text: '立即交换', disabled: false, variant: 'default' as const };
+    return { text: 'Swap Now', disabled: false, variant: 'default' as const };
   };
 
   const buttonState = getButtonState();
@@ -190,6 +126,7 @@ export default function SwapPage() {
   const handleButtonClick = () => {
     if (!isConnected) {
       // RainbowKit 会自动处理连接
+      openConnectModal && openConnectModal(); // 程序化打开连接模态框
       return;
     }
     if (needsApproval) {
@@ -226,7 +163,7 @@ export default function SwapPage() {
               {/* 头部：标题和设置 */}
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-2">
-                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center">
+                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-black to-gray-500 flex items-center justify-center">
                     <TrendingUp className="h-5 w-5 text-white" />
                   </div>
                   <div>
@@ -263,57 +200,63 @@ export default function SwapPage() {
                   </div>
                 </div>
 
-                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl p-4 border border-gray-200 hover:border-blue-300 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="text"
-                      name='fromAmount'
-                      value={fromAmount}
-                      onChange={(e) => setFromAmount(e.target.value)}
-                      placeholder="0.0"
-                      className="flex-1 min-w-0 bg-transparent text-3xl font-bold outline-none text-gray-900 placeholder:text-gray-300"
-                    />
-                    <Select
-                      value={fromToken?.address || ''}
-                      onValueChange={(value) => {
-                        const token = tokensArray.find(t => t.address === value);
-                        if (token) setFromToken(token);
-                      }}
-                    >
-                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow cursor-pointer">
-                        <SelectValue>
-                          {fromToken ? (
-                            <div className="flex items-center gap-2">
-                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
-                                {fromToken.symbol[0]}
+                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl border border-gray-200 hover:border-blue-300 transition-colors overflow-hidden">
+                  <div className="flex items-center h-[64px]">
+                    {/* 输入区域：只左圆角，占满剩余空间 */}
+                    <div className="flex-1 pl-4 pr-2 flex items-center bg-transparent rounded-l-2xl">
+                      <input
+                        type="text"
+                        name='fromAmount'
+                        value={fromAmount}
+                        onChange={(e) => setFromAmount(e.target.value)}
+                        placeholder="0.0"
+                        className="w-full bg-transparent text-3xl font-bold outline-none text-gray-900 placeholder:text-gray-300"
+                      />
+                    </div>
+                    {/* Select 区域：只右圆角，固定宽度 */}
+                    <div className="w-[140px] h-full bg-white rounded-r-2xl shadow-sm hover:shadow-md transition-shadow flex items-center justify-center">
+                      <Select
+                        value={fromToken?.address || ''}
+                        onValueChange={(value) => {
+                          const token = tokensArray.find(t => t.address === value);
+                          if (token) setFromToken(token);
+                        }}
+                      >
+                        <SelectTrigger className="w-full h-full border-0 bg-transparent shadow-none rounded-r-2xl flex items-center justify-center px-3 cursor-pointer">
+                          <SelectValue>
+                            {fromToken ? (
+                              <div className="flex items-center gap-2">
+                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                                  {fromToken.symbol[0]}
+                                </div>
+                                <span className="font-semibold">{fromToken.symbol}</span>
                               </div>
-                              <span className="font-semibold">{fromToken.symbol}</span>
-                            </div>
-                          ) : (
-                            <span>选择代币</span>
-                          )}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {tokensArray.map((token) => (
-                          <SelectItem 
-                            key={token.address} 
-                            value={token.address}
-                            disabled={token.address === toToken?.address}
-                          >
-                            <div className="flex items-center gap-3 cursor-pointer">
-                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
-                                {token.symbol[0]}
+                            ) : (
+                              <span className="text-gray-500">选择代币</span>
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {tokensArray.map((token) => (
+                            <SelectItem
+                              key={token.address}
+                              value={token.address}
+                              disabled={token.address === toToken?.address}
+                            >
+                              <div className="flex items-center gap-3 cursor-pointer">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                                  {token.symbol[0]}
+                                </div>
+                                <div>
+                                  <div className="font-semibold">{token.symbol}</div>
+                                  <div className="text-xs text-gray-500">{token.name}</div>
+                                </div>
                               </div>
-                              <div>
-                                <div className="font-semibold">{token.symbol}</div>
-                                <div className="text-xs text-gray-500">{token.name}</div>
-                              </div>
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -340,11 +283,10 @@ export default function SwapPage() {
                   </span>
                 </div>
 
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-4 border border-blue-200">
-                  <div className="flex items-center gap-3">
-                    <div className={`flex-1 text-3xl font-bold ${
-                      toAmount ? 'text-gray-900' : 'text-gray-300'
-                    }`}>
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl overflow-hidden border border-blue-200">
+                  <div className="flex items-center h-[64px]"> {/* 固定高度，控制整体行高 */}
+                    <div className={`flex-1 pl-4 pr-2 text-3xl font-bold ${toAmount ? 'text-gray-900' : 'text-gray-300 flex items-center bg-transparent rounded-l-2xl'
+                      }`}>
                       {isLoading ? (
                         <div className="flex items-center gap-2">
                           <div className="h-6 w-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -354,47 +296,50 @@ export default function SwapPage() {
                         toAmount || '0.0'
                       )}
                     </div>
-                    <Select
-                      value={toToken?.address || ''}
-                      onValueChange={(value) => {
-                        const token = tokensArray.find(t => t.address === value);
-                        if (token) setToToken(token);
-                      }}
-                    >
-                      <SelectTrigger className="w-[140px] h-12 border-0 bg-white shadow-sm hover:shadow-md transition-shadow">
-                        <SelectValue>
-                          {toToken ? (
-                            <div className="flex items-center gap-2">
-                              <div className="h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
-                                {toToken.symbol[0]}
+                    {/* Select 区域：只右圆角，固定宽度 */}
+                    <div className="w-[140px] h-full bg-white rounded-r-2xl shadow-sm hover:shadow-md transition-shadow flex items-center justify-center">
+                      <Select
+                        value={toToken?.address || ''}
+                        onValueChange={(value) => {
+                          const token = tokensArray.find(t => t.address === value);
+                          if (token) setToToken(token);
+                        }}
+                      >
+                        <SelectTrigger className="w-full h-full border-0 bg-transparent shadow-none hover:shadow-none focus:shadow-none rounded-r-2xl flex items-center justify-center px-3 cursor-pointer">
+                          <SelectValue>
+                            {toToken ? (
+                              <div className="flex items-center gap-2">
+                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+                                  {toToken.symbol[0]}
+                                </div>
+                                <span className="font-semibold">{toToken.symbol}</span>
                               </div>
-                              <span className="font-semibold">{toToken.symbol}</span>
-                            </div>
-                          ) : (
-                            <span>选择代币</span>
-                          )}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {tokensArray.map((token) => (
-                          <SelectItem 
-                            key={token.address} 
-                            value={token.address}
-                            disabled={token.address === fromToken?.address}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-                                {token.symbol[0]}
+                            ) : (
+                              <span className="text-gray-500">选择代币</span>
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {tokensArray.map((token) => (
+                            <SelectItem
+                              key={token.address}
+                              value={token.address}
+                              disabled={token.address === fromToken?.address}
+                            >
+                              <div className="flex items-center gap-3 cursor-pointer">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+                                  {token.symbol[0]}
+                                </div>
+                                <div>
+                                  <div className="font-semibold">{token.symbol}</div>
+                                  <div className="text-xs text-gray-500">{token.name}</div>
+                                </div>
                               </div>
-                              <div>
-                                <div className="font-semibold">{token.symbol}</div>
-                                <div className="text-xs text-gray-500">{token.name}</div>
-                              </div>
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -418,7 +363,7 @@ export default function SwapPage() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-600">滑点容忍度</span>
+                    <span className="text-gray-600">Slippage Tolerance</span>
                     <span className="font-medium text-gray-900">{slippage}%</span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -436,11 +381,10 @@ export default function SwapPage() {
                 disabled={buttonState.disabled || isLoading}
                 variant={buttonState.variant}
                 size="lg"
-                className={`w-full mt-6 h-14 text-lg font-semibold rounded-xl transition-all ${
-                  !buttonState.disabled && !isLoading
-                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl'
-                    : 'bg-gray-300 text-gray-500'
-                }`}
+                className={`w-full mt-6 h-14 text-lg font-semibold rounded-xl transition-all ${!buttonState.disabled && !isLoading
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl cursor-pointer'
+                  : 'bg-gray-300 text-gray-500'
+                  }`}
               >
                 {isLoading ? (
                   <div className="flex items-center gap-2">
@@ -476,7 +420,7 @@ export default function SwapPage() {
           {/* 特性说明 */}
           <div className="mt-8 grid grid-cols-3 gap-4">
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
-              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-black to-gray-500 rounded-full flex items-center justify-center">
                 <Zap className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Fast</h3>
@@ -484,7 +428,7 @@ export default function SwapPage() {
             </div>
 
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
-              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-green-500 to-emerald-600 rounded-full flex items-center justify-center">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-black to-emerald-600 rounded-full flex items-center justify-center">
                 <Shield className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Secure</h3>
@@ -492,7 +436,7 @@ export default function SwapPage() {
             </div>
 
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
-              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-purple-500 to-pink-600 rounded-full flex items-center justify-center">
+              <div className="h-12 w-12 mx-auto mb-3 bg-gradient-to-br from-black to-pink-600 rounded-full flex items-center justify-center">
                 <TrendingUp className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Low Slippage</h3>

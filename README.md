@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-10-17 18:08:28
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-24 12:15:10
+ * @LastEditTime: 2025-10-29 14:54:52
 -->
 MetaNodeSwap项目地址：
 
@@ -16,6 +16,10 @@ MNTokenB：0x6ad448bF2AdbF3A7Aa9BfE411eD908315566aE24
 MNTokenC：0x2731e51aFF4615796D44B37a9d2E7970d88E331a
 
 MNTokenD：0x1C674bf0d074Dc54bb13D1e6291C0cE88054C5b5
+
+MyToken1: 0xd637EBC8337d13C4efDD1f90903e10B211FEd52d
+
+MyToken2: 0xfd0B361B23fD98A201d60f289bACB6561711af51
 
 2、Swap合约：
 

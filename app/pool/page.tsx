@@ -20,6 +20,7 @@ import { formatAddress } from '../utils/tools';
 import { useTokensInfo } from '../hooks/useTokensInfo'
 import { TokenInfo } from '../types'
 import { useTokenStore } from '../stores/tokenStore'
+import { useTokens } from '../hooks/useTokens'
 
 
 // 1️⃣ Pool类型
@@ -172,56 +173,9 @@ export default function PoolManager() {
         getPaginationRowModel: getPaginationRowModel(),
     })
 
-    type Pair = {
-        token0: string;
-        token1: string;
-    }
-
-    // 读取getPairs函数
-    const { data: pairs } = useReadContract({
-        address: process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`,
-        abi: poolManagerAbi,
-        functionName: 'getPairs',
-    });
-
-    console.log('现有Pairs数据:', pairs);
-
-    // 存储所有唯一的token地址
-    useEffect(() => {
-        if (pairs && Array.isArray(pairs)) {
-            const tokens = new Set<string>();
-            pairs.forEach((pair: Pair) => {
-                tokens.add(pair.token0);
-                tokens.add(pair.token1);
-            });
-            setUniqueTokenAddresses(Array.from(tokens));
-        }
-    }, [pairs])
-
+    const { tokens: globalTokens } = useTokens();
     // 使用zustand状态管理代币信息
     const { tokens: store_tokens, isLoading: isTokensLoading, setTokens, getTokenSymbol, getTokenName, getTokenDecimals } = useTokenStore();
-    // 使用自定义hook获取代币信息
-    const { tokensInfo: uniTokens, isLoading: isUniTokensLoading } = useTokensInfo(uniqueTokenAddresses);
-
-    useEffect(() => {
-        if (uniTokens.length === 0) {
-            return;
-        }
-        const tokenInfo: Record<string, TokenInfo> = {};
-
-        uniTokens.forEach(token => {
-            if (token && token.address) {
-                const lowerAddr = token.address.toLowerCase();
-                tokenInfo[lowerAddr] = {
-                    address: token.address,
-                    name: token.name || '',
-                    symbol: token.symbol || '',
-                    decimals: token.decimals || 18,
-                };
-            }
-        });
-        setTokens(tokenInfo);
-    }, [uniTokens, setTokens]);
 
     return (
         <div className="p-6 space-y-6">
