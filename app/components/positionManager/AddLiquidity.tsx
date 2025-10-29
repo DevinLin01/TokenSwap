@@ -501,8 +501,8 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
 
     // 主界面
     return (
-        <div className="w-full max-w-2xl mx-auto space-y-6">
-            <Card>
+        <div className="w-full max-w-2xl mx-auto space-y-6 animate-in slide-in-from-bottom-4 duration-300">
+            <Card className='animate-in slide-in-from-bottom-4 duration-300'>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <MessagesSquare className="h-6 w-6" />

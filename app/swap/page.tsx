@@ -152,7 +152,7 @@ export default function SwapPage() {
           <h1 className="text-4xl font-bold text-gray-900 mb-2">
             Dex Swap
           </h1>
-          <p className="text-gray-600">Secure, fast, and low-slippage on-chain trading experience</p>
+          <p className="text-gray-400">Secure, fast, and low-slippage on-chain trading experience</p>
           {/* 安全、快速、低滑点的链上交易体验 */}
         </div>
 
@@ -175,7 +175,7 @@ export default function SwapPage() {
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowSettings(true)}
-                  className="h-10 w-10 rounded-full hover:bg-gray-100 cursor-pointer"
+                  className="h-10 w-10 rounded-full bg-gray-100 hover:bg-gray-200 cursor-pointer"
                 >
                   <Settings className="h-5 w-5 text-gray-600" />
                 </Button>
@@ -184,15 +184,15 @@ export default function SwapPage() {
               {/* From Token 输入区域 */}
               <div className="space-y-2 mb-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600 font-medium">From</span>
+                  <span className="text-gray-600 font-bold">From</span>
                   <div className="flex items-center gap-2 text-gray-500">
-                    <span>Balance: {formatBalance(fromTokenBalance)}</span>
+                    <span className="font-bold">Balance: {formatBalance(fromTokenBalance)}</span>
                     {fromToken && (
                       <Button
                         // variant="secondary"
                         size="sm"
                         onClick={setMaxAmount}
-                        className="h-auto px-2 text-white hover:text-gray-300 font-medium cursor-pointer"
+                        className="h-auto px-2 text-white hover:text-gray-300 font-bold cursor-pointer"
                       >
                         Max
                       </Button>
@@ -277,8 +277,8 @@ export default function SwapPage() {
               {/* To Token 输出区域 */}
               <div className="space-y-2 mt-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600 font-medium">To</span>
-                  <span className="text-gray-500">
+                  <span className="text-gray-600 font-bold">To</span>
+                  <span className="text-gray-500 font-bold">
                     Balance: {formatBalance(toTokenBalance)}
                   </span>
                 </div>
@@ -424,7 +424,7 @@ export default function SwapPage() {
                 <Zap className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Fast</h3>
-              <p className="text-xs text-gray-600">Fast transaction confirmation on-chain</p>
+              <p className="text-xs text-gray-400">Fast transaction confirmation on-chain</p>
             </div>
 
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
@@ -432,7 +432,7 @@ export default function SwapPage() {
                 <Shield className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Secure</h3>
-              <p className="text-xs text-gray-600">Audited smart contract</p>
+              <p className="text-xs text-gray-400">Audited smart contract</p>
             </div>
 
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
@@ -440,12 +440,12 @@ export default function SwapPage() {
                 <TrendingUp className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Low Slippage</h3>
-              <p className="text-xs text-gray-600">Smart routing algorithm</p>
+              <p className="text-xs text-gray-400">Smart routing algorithm</p>
             </div>
           </div>
 
           {/* 底部说明 */}
-          <div className="mt-8 text-center text-sm text-gray-500">
+          <div className="mt-8 text-center text-sm text-gray-400">
             <p>MetaNodeSwap uses Uniswap V3 protocol</p>
             <p className="mt-1">Provides optimal liquidity and low slippage</p>
           </div>

@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-10-21 11:12:09
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-22 15:33:13
+ * @LastEditTime: 2025-10-29 21:15:57
  */
 'use client';
 
@@ -11,9 +11,9 @@ import { useReadContract, useWriteContract, useWaitForTransactionReceipt } from 
 import { useState, useEffect } from 'react';
 import { parseEther } from 'viem';
 import poolManagerABI from '@/contracts/abi/PoolManager.json';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,} from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { priceToTick, tickToPrice, alignToSpacing, priceToSqrtPriceX96, getTickSpacing, getFeeTier} from '../../utils/tick_utilsx';
+import { priceToTick, tickToPrice, alignToSpacing, priceToSqrtPriceX96, getTickSpacing, getFeeTier } from '../../utils/tick_utilsx';
 import { ArrowUpFromDot } from "lucide-react";
 import { formatAddress } from '../../utils/tools';
 
@@ -276,7 +276,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
 
                 {/* 费率选择 */}
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2"> 
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
                         费率等级
                     </label>
                     <Select value={formData.fee} onValueChange={handleFeeChange}>
@@ -415,6 +415,13 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                 {/* 操作按钮 */}
                 <div className="flex space-x-4 pt-4">
                     <button
+                        type="button"
+                        onClick={resetForm}
+                        className="px-6 py-3 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 transition-colors cursor-pointer"
+                    >
+                        重置
+                    </button>
+                    <button
                         type="submit"
                         disabled={isWriting || isConfirming}
                         className="flex-1 bg-black text-white cursor-pointer py-3 px-4 rounded-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
@@ -422,14 +429,6 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                         {isWriting ? '发送交易...' :
                             isConfirming ? '确认中...' :
                                 '创建流动性池'}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={resetForm}
-                        className="px-6 py-3 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 transition-colors cursor-pointer"
-                    >
-                        重置
                     </button>
                 </div>
 
