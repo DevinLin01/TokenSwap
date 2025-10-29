@@ -409,8 +409,8 @@ export default function PositionTable() {
 
             {/* 弹窗添加池子 */}
             {!!showAddPool && (
-                <div className="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center">
-                    <div className="bg-white p-6 rounded-lg shadow-lg overflow-y-auto max-h-full w-full max-w-2xl">
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in transition duration-300">
+                    <div className="bg-white p-6 rounded-lg shadow-lg overflow-y-auto max-h-full w-full max-w-2xl animate-in slide-in-from-bottom-4 duration-300">
                         <div className='flex items-center justify-between mb-4'>
                             <h2 className="text-xl font-bold">添加流动性</h2>
                             <Button className='cursor-pointer hover:bg-red-100 rounded-full' variant="ghost" size="icon-lg" onClick={() => setShowAddPool(false)}>
