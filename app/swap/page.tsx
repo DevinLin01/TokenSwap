@@ -189,10 +189,10 @@ export default function SwapPage() {
                     <span>Balance: {formatBalance(fromTokenBalance)}</span>
                     {fromToken && (
                       <Button
-                        variant="link"
+                        // variant="secondary"
                         size="sm"
                         onClick={setMaxAmount}
-                        className="h-auto p-0 text-blue-600 hover:text-blue-700 font-medium cursor-pointer"
+                        className="h-auto px-2 text-white hover:text-gray-300 font-medium cursor-pointer"
                       >
                         Max
                       </Button>
@@ -226,7 +226,7 @@ export default function SwapPage() {
                           <SelectValue>
                             {fromToken ? (
                               <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-xs font-bold">
                                   {fromToken.symbol[0]}
                                 </div>
                                 <span className="font-semibold">{fromToken.symbol}</span>
@@ -244,7 +244,7 @@ export default function SwapPage() {
                               disabled={token.address === toToken?.address}
                             >
                               <div className="flex items-center gap-3 cursor-pointer">
-                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-sm font-bold">
                                   {token.symbol[0]}
                                 </div>
                                 <div>
@@ -309,7 +309,7 @@ export default function SwapPage() {
                           <SelectValue>
                             {toToken ? (
                               <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-xs font-bold">
                                   {toToken.symbol[0]}
                                 </div>
                                 <span className="font-semibold">{toToken.symbol}</span>
@@ -327,7 +327,7 @@ export default function SwapPage() {
                               disabled={token.address === fromToken?.address}
                             >
                               <div className="flex items-center gap-3 cursor-pointer">
-                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-400 to-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-sm font-bold">
                                   {token.symbol[0]}
                                 </div>
                                 <div>
@@ -382,7 +382,7 @@ export default function SwapPage() {
                 variant={buttonState.variant}
                 size="lg"
                 className={`w-full mt-6 h-14 text-lg font-semibold rounded-xl transition-all ${!buttonState.disabled && !isLoading
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg hover:shadow-xl cursor-pointer'
+                  ? 'bg-gradient-to-r from-black to-gray-600 hover:from-gray-600 hover:to-black shadow-lg hover:shadow-xl cursor-pointer'
                   : 'bg-gray-300 text-gray-500'
                   }`}
               >
