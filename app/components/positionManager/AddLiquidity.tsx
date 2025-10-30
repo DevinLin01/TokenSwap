@@ -18,6 +18,7 @@ import POOL_MANAGER_ABI from '../../../contracts/abi/PoolManager.json';
 import { PoolInfo, AddLiquidityForm, PoolGroup } from '../../types/index';
 import { formatAddress } from '../../utils/tools';
 import { useTokenStore } from '../../stores/tokenStore';
+import { toast } from '@/lib/toast';
 
 // ======================== 常量定义 ========================
 const POSITION_MANAGER_ADDRESS = process.env.NEXT_PUBLIC_POSITIONMANAGER as `0x${string}`;
@@ -208,6 +209,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
             handleAutoApprove();
         } else {
             // 所有授权完成，开始添加流动性
+            toast.success("Approval Successfully", "Ready to Add Liquidity");
             setCurrentStep('minting');
             executeMint();
         }
@@ -217,6 +219,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     useEffect(() => {
         if (isTxSuccess && onSuccess) {
             onSuccess();
+            toast.success("Success", "Add Liquidity Successfully, Enjoy the Rewards!");
         }
     }, [isTxSuccess, onSuccess]);
 
@@ -331,6 +334,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
                 args: [param]
             });
         } catch (error) {
+            toast.error("Add Liquidity Failed", "Please check your inputs and try again.");
             console.error('添加流动性失败:', error);
             setMintError('添加流动性失败');
             setCurrentStep('idle');
@@ -339,8 +343,6 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
 
     // 【操作1】自动授权处理
     const handleAutoApprove = useCallback(() => {
-        console.log('处理授权，当前状态:', { needsApproval, approvalHashes });
-
         // 检查哪些代币需要授权但还没有对应的交易哈希
         const tokensToApprove = [];
         // 这里可以根据交易哈希判断是否已经发送了 token0 的授权
@@ -372,22 +374,6 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
             functionName: 'approve',
             args: [POSITION_MANAGER_ADDRESS, maxUint256],
         });
-
-        // if (needsApproval.token0) {
-        //     writeContract({
-        //         address: formData.token0 as `0x${string}`,
-        //         abi: erc20Abi,
-        //         functionName: 'approve',
-        //         args: [POSITION_MANAGER_ADDRESS as `0x${string}`, maxUint256],
-        //     });
-        // } else if (needsApproval.token1) {
-        //     writeContract({
-        //         address: formData.token1 as `0x${string}`,
-        //         abi: erc20Abi,
-        //         functionName: 'approve',
-        //         args: [POSITION_MANAGER_ADDRESS as `0x${string}`, maxUint256],
-        //     });
-        // }
     }, [needsApproval, formData.token0, formData.token1, writeContract, approvalHashes, executeMint]);
 
 
@@ -395,11 +381,9 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     // 【操作3】主流程：添加流动性
     const handleAddLiquidity = async () => {
         if (!address || !formData.amount0 || !formData.amount1 || !selectedPool) {
+            toast.warning("Warning", "Please fill in all fields");
             return;
         }
-
-        console.log('[999] 需要授权，开始处理授权', needsApproval.token0, needsApproval.token1);
-
         setMintError(null);
         setApprovalHashes([]);
 
@@ -441,6 +425,7 @@ export default function AddLiquidity({ onSuccess }: AddLiquidityProps) {
     const handleSetMaxAmount = (field: 'amount0' | 'amount1', balance: any) => {
         if (balance) {
             handleInputChange(field, formatUnits(balance.value, balance.decimals));
+            toast.warning("Warning", `You have set max amount to ${formatUnits(balance.value, balance.decimals)}`);
         }
     };
 

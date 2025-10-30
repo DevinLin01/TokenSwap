@@ -8,6 +8,7 @@ import { useTokenStore } from '../stores/tokenStore';
 import { TokenInfo, PoolInfo } from '../types';
 
 import { simulateContract } from 'viem/actions';
+import { toast } from '@/lib/toast';
 
 
 // ======================== 常量定义 ========================
@@ -325,6 +326,8 @@ export function useSwap() {
       ...prev,
       fromAmount: maxAmount.toFixed(6),
     }));
+
+    toast.warning("Warning", `You have set max amount to ${maxAmount.toFixed(6)}`);
   }, [fromTokenBalance, state.fromToken]);
 
   // 【操作5】设置滑点
@@ -349,6 +352,7 @@ export function useSwap() {
         args: [CONTRACT_ADDRESSES.swapRouter, maxUint256],
       });
     } catch (error) {
+      toast.error("Error", "Authorization failed");
       console.error('授权失败:', error);
       throw error;
     }
@@ -394,6 +398,7 @@ export function useSwap() {
         value: state.fromToken.address === NATIVE_TOKEN_ADDRESS ? amountIn : BigInt(0),
       });
     } catch (error) {
+      toast.error("Error", "Transaction failed");
       console.error('交换失败:', error);
       throw error;
     }
@@ -407,6 +412,7 @@ export function useSwap() {
         fromAmount: '',
         toAmount: '',
       }));
+      toast.success("Success", "Transaction confirmed");
     }
   }, [isConfirmed]);
 
