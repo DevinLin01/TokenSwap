@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Loader2, Trash2, CircleCheckBig, SquareX, HandCoins, Flame, Loader } from 'lucide-react';
+import { Loader2, Trash2, CircleCheckBig, X, HandCoins, Flame, Loader } from 'lucide-react';
 import { formatUnits } from 'viem';
 import POSITION_MANAGER_ABI from '../../contracts/abi/PositionManager.json';
 import { PositionInfo, TokenInfo } from '../types/index';
@@ -413,13 +413,13 @@ export default function PositionTable() {
                     <div className="bg-white p-6 rounded-lg shadow-lg overflow-y-auto max-h-full w-full max-w-2xl animate-in slide-in-from-bottom-4 duration-300">
                         <div className='flex items-center justify-between mb-4'>
                             <h2 className="text-xl font-bold">添加流动性</h2>
-                            <Button className='cursor-pointer hover:bg-red-100 rounded-full' variant="ghost" size="icon-lg" onClick={() => setShowAddPool(false)}>
-                                <SquareX className='h-4 w-4 hover:font-bold' />
+                            <Button variant="ghost" size="icon" onClick={() => setShowAddPool(false)} className="h-8 w-8 rounded-full bg-gray-100 hover:bg-gray-200 cursor-pointer">
+                                <X className="h-4 w-4" />
                             </Button>
                         </div>
                         {/* <AddPool contractAddress={process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`}
                                         onSuccess={handleRefreshPools} /> */}
-                        <Suspense fallback={<div>加载中...</div>}>
+                        <Suspense fallback={<div>Loading...</div>}>
                             <AddLiquidity onSuccess={handleRefreshPositions} />
                         </Suspense>
                     </div>

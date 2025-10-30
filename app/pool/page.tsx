@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { MoreHorizontal, ArrowUpDown, SquareX } from "lucide-react"
+import { MoreHorizontal, ArrowUpDown, SquareX, X } from "lucide-react"
 import { useReadContract } from 'wagmi'
 import poolManagerAbi from '../../contracts/abi/PoolManager.json'
 // 在组件中添加Suspense组件以处理加载状态
@@ -303,8 +303,8 @@ export default function PoolManager() {
                     <div className="bg-white p-6 rounded-lg shadow-lg overflow-y-auto max-h-full w-full max-w-2xl animate-in slide-in-from-bottom-4 duration-300">
                         <div className='flex items-center justify-between mb-4'>
                             <h2 className="text-xl font-bold">创建流动性池</h2>
-                            <Button className='cursor-pointer hover:bg-red-100 rounded-full' variant="ghost" size="icon-lg" onClick={() => setShowAddPool(false)}>
-                                <SquareX className='h-4 w-4 hover:font-bold' />
+                            <Button variant="ghost" size="icon" onClick={() => setShowAddPool(false)} className="h-8 w-8 rounded-full bg-gray-100 hover:bg-gray-200 cursor-pointer">
+                                <X className="h-4 w-4" />
                             </Button>
                         </div>
                         {/* <AddPool contractAddress={process.env.NEXT_PUBLIC_POOLMANAGER as `0x${string}`}

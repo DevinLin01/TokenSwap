@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-10-21 11:12:09
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-29 21:15:57
+ * @LastEditTime: 2025-10-30 12:37:54
  */
 'use client';
 
@@ -13,9 +13,12 @@ import { parseEther } from 'viem';
 import poolManagerABI from '@/contracts/abi/PoolManager.json';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
 import { priceToTick, tickToPrice, alignToSpacing, priceToSqrtPriceX96, getTickSpacing, getFeeTier } from '../../utils/tick_utilsx';
 import { ArrowUpFromDot } from "lucide-react";
 import { formatAddress } from '../../utils/tools';
+import { useTokenStore } from '@/app/stores/tokenStore';
 
 
 interface AddPoolProps {
@@ -25,8 +28,8 @@ interface AddPoolProps {
 
 export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
     const [formData, setFormData] = useState({
-        token0: '0x2731e51aFF4615796D44B37a9d2E7970d88E331a',
-        token1: '0xa4F9a0FCAce423B1AC9497705c4470A713cF839c',
+        token0: '',
+        token1: '',
         fee: '3000',
         initPrice: '1.0',
         lowerPrice: '0.8',
@@ -35,6 +38,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
 
     const [mounted, setMounted] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+    const [inTokenList, setInTokenList] = useState(false);
 
     // 计算得出的值
     const [calculatedValues, setCalculatedValues] = useState({
@@ -50,9 +54,14 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
     const { writeContract, data: hash, isPending: isWriting, error: writeError, reset: resetWrite } = useWriteContract();
     const { isLoading: isConfirming, isSuccess: isConfirmed, error: receiptError } = useWaitForTransactionReceipt({ hash });
 
+    const { tokens, tokensArray, getTokenSymbol } = useTokenStore();
+
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    console.log('[777] formData', formData);
+    console.log('[78] tokens[formData.token0]', tokens[formData.token0.toLowerCase()], formData.token0);
 
     // ✅ 核心：自动计算所有派生值
     useEffect(() => {
@@ -88,7 +97,6 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
 
                 // 修改当前价格--->更新slider
                 // setSliderValues([lowerPrice, upperPrice]);
-
             }
         } catch (error) {
             console.error('计算派生值失败:', error);
@@ -241,39 +249,146 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
     return (
         <div className="max-w-2xl mx-auto p-8 bg-white rounded-lg shadow-lg">
             <form onSubmit={handleCreatePool} className="space-y-6">
-                {/* 代币地址输入 */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Token0 地址 *
-                        </label>
-                        <input
-                            type="text"
-                            name="token0"
-                            value={formData.token0}
-                            onChange={handleInputChange}
-                            placeholder="0x..."
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            required
-                        />
-                    </div>
+                {inTokenList ?
+                    // {/* 代币地址输入 */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Token0 地址 *
+                            </label>
+                            <input
+                                type="text"
+                                name="token0"
+                                value={formData.token0}
+                                onChange={handleInputChange}
+                                placeholder="0x..."
+                                className="w-full h-12! px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                required
+                            />
+                        </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Token1 地址 *
-                        </label>
-                        <input
-                            type="text"
-                            name="token1"
-                            value={formData.token1}
-                            onChange={handleInputChange}
-                            placeholder="0x..."
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            required
-                        />
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Token1 地址 *
+                            </label>
+                            <input
+                                type="text"
+                                name="token1"
+                                value={formData.token1}
+                                onChange={handleInputChange}
+                                placeholder="0x..."
+                                className="w-full h-12! px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                required
+                            />
+                        </div>
                     </div>
+                    :
+                    // {/* 代币select */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Token0 地址 *
+                            </label>
+                            <Select
+                                name="token0"
+                                value={formData.token0 || ''}
+                                onValueChange={(value) => {
+                                    const token = tokensArray.find(t => t.address === value);
+                                    if (token) setFormData(prev => ({ ...prev, token0: token.address }));
+                                }}
+                            >
+                                <SelectTrigger className="w-full !h-12 !min-h-12 rounded-md flex items-center px-3 cursor-pointer">
+                                    <SelectValue placeholder="选择Token0...">
+                                        {tokens[formData.token0.toLowerCase()] && (
+                                            <div className="flex items-center gap-2">
+                                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-xs font-bold">
+                                                    {tokens[formData.token0.toLowerCase()].symbol[0]}
+                                                </div>
+                                                <div className="flex flex-col items-start pl-1">
+                                                    <p className="font-semibold">{tokens[formData.token0.toLowerCase()].symbol}</p>
+                                                    <p className="text-xs text-gray-500">{formatAddress(tokens[formData.token0.toLowerCase()].address)}</p>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tokensArray.map((token) => (
+                                        <SelectItem
+                                            key={token.address}
+                                            value={token.address}
+                                            disabled={token.address === tokens[formData.token1.toLowerCase()]?.address}
+                                        >
+                                            <div className="flex items-center gap-3 cursor-pointer">
+                                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-sm font-bold">
+                                                    {token.symbol[0]}
+                                                </div>
+                                                <div>
+                                                    <div className="font-semibold">{token.symbol}</div>
+                                                    <div className="text-xs text-gray-500">{token.name}</div>
+                                                </div>
+                                            </div>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                Token1 地址 *
+                            </label>
+                            <Select
+                                name="token1"
+                                value={formData.token1 || ''}
+                                onValueChange={(value) => {
+                                    const token = tokensArray.find(t => t.address === value);
+                                    if (token) setFormData(prev => ({ ...prev, token1: token.address }));
+                                }}
+                            >
+                                <SelectTrigger className="w-full !h-12 !min-h-12 rounded-md flex items-center px-3 cursor-pointer">
+                                    <SelectValue placeholder="选择Token1...">
+                                        {tokens[formData.token1.toLowerCase()] && (
+                                            <div className="flex items-center gap-2">
+                                                <div className="h-6 w-6 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-xs font-bold">
+                                                    {tokens[formData.token1.toLowerCase()].symbol[0]}
+                                                </div>
+                                                <div className="flex flex-col items-start pl-1">
+                                                    <p className="font-semibold">{tokens[formData.token1.toLowerCase()].symbol}</p>
+                                                    <p className="text-xs text-gray-500">{formatAddress(tokens[formData.token1.toLowerCase()].address)}</p>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tokensArray.map((token) => (
+                                        <SelectItem
+                                            key={token.address}
+                                            value={token.address}
+                                            disabled={token.address === tokens[formData.token0.toLowerCase()]?.address}
+                                        >
+                                            <div className="flex items-center gap-3 cursor-pointer">
+                                                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-gray-300 to-black flex items-center justify-center text-white text-sm font-bold">
+                                                    {token.symbol[0]}
+                                                </div>
+                                                <div>
+                                                    <div className="font-semibold">{token.symbol}</div>
+                                                    <div className="text-xs text-gray-500">{token.name}</div>
+                                                </div>
+                                            </div>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                }
+                {/**switch 选择 */}
+                <div className="flex items-center space-x-2 justify-end">
+                    <Switch checked={inTokenList} onCheckedChange={setInTokenList} id="token-address" className='cursor-pointer' />
+                    <Label htmlFor="token-address">自定义Token地址</Label>
                 </div>
-
                 {/* 费率选择 */}
                 <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -286,10 +401,10 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                         <SelectContent>
                             <SelectGroup>
                                 <SelectLabel>费率等级</SelectLabel>
-                                <SelectItem value="100">0.01% (Tick Spacing: 1)</SelectItem>
-                                <SelectItem value="500">0.05% (Tick Spacing: 10)</SelectItem>
-                                <SelectItem value="3000">0.3% (Tick Spacing: 60)</SelectItem>
-                                <SelectItem value="10000">1% (Tick Spacing: 200)</SelectItem>
+                                <SelectItem value="100"><b>0.01%</b> <span className="text-xs text-gray-500">(Tick Spacing: 1)</span></SelectItem>
+                                <SelectItem value="500"><b>0.05%</b> <span className="text-xs text-gray-500">(Tick Spacing: 10)</span></SelectItem>
+                                <SelectItem value="3000"><b>0.3%</b> <span className="text-xs text-gray-500">(Tick Spacing: 60)</span></SelectItem>
+                                <SelectItem value="10000"><b>1%</b> <span className="text-xs text-gray-500">(Tick Spacing: 200)</span></SelectItem>
                             </SelectGroup>
                         </SelectContent>
                     </Select>
@@ -308,7 +423,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                         placeholder="1.0"
                         step="0.000001"
                         min="0.000001"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 font-bold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                         required
                     />
                     <p className="text-xs text-gray-500 mt-1">
@@ -359,7 +474,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                                 onChange={handleInputChange}
                                 step="0.000001"
                                 min="0.000001"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full font-bold px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
                             <p className="text-xs text-gray-600 mt-1 font-medium">
                                 tick_lower: {calculatedValues.tickLower}
@@ -380,7 +495,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                                 onChange={handleInputChange}
                                 step="0.000001"
                                 min="0.000001"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full font-bold px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
                             <p className="text-xs text-gray-600 mt-1 font-medium">
                                 tick_upper: {calculatedValues.tickUpper}
@@ -400,7 +515,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                     <input
                         type="text"
                         value={calculatedValues.sqrtPriceX96}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-sm"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-sm text-gray-600 font-bold"
                         readOnly
                     />
                 </div>
@@ -471,7 +586,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
                 <div className="mt-8 p-4 bg-green-100 rounded-md">
                     <h3 className="font-bold text-gray-800 mb-2">📋 Pool配置信息</h3>
                     <ul className="text-sm text-gray-600 space-y-1">
-                        <li>• <strong>Pair: </strong>({formatAddress(formData.token0)}/{formatAddress(formData.token1)})</li>
+                        <li>• <strong>Pair: </strong><span className="font-bold">{getTokenSymbol(formData.token0.toLowerCase())}</span>/<span className="font-bold">{getTokenSymbol(formData.token1.toLowerCase())}</span><span className="text-xs text-gray-500 ml-2">{formatAddress(formData.token0)}/{formatAddress(formData.token1)}</span></li>
                         <li>• <strong>价格区间: </strong>({tickToPrice(calculatedValues.tickLower).toFixed(6)}-{tickToPrice(calculatedValues.tickUpper).toFixed(6)})</li>
                         {/* <li>• <strong>tick值</strong>: ({calculatedValues.tickLower}-{calculatedValues.tickUpper})</li> */}
                         <li>• <strong>费率Fee: </strong>{getFeeTier(Number(formData.fee))}</li>
