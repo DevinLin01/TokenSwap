@@ -3,13 +3,13 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-09-15 19:15:12
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-29 21:25:22
+ * @LastEditTime: 2025-10-30 15:47:32
  */
 import SwapPage from "./swap/page";
 
 export default function Home() {
   return (
-    <div className="min-h-screen">
+    <div>
         <div className="mx-auto">
           <SwapPage/>
         </div>

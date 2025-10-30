@@ -145,7 +145,7 @@ export default function SwapPage() {
   // ==================== 渲染 ====================
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
+    <div className="min-h-[calc(100vh-64px)] overflow-y-auto bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
       <div className="container mx-auto px-4 py-8">
         {/* 页面标题 */}
         <div className="text-center mb-8">
@@ -159,7 +159,7 @@ export default function SwapPage() {
         {/* 主交换卡片 */}
         <div className="max-w-lg mx-auto">
           <Card className="border-0 shadow-2xl shadow-blue-100/50">
-            <CardContent className="p-6">
+            <CardContent className="px-6 py-2">
               {/* 头部：标题和设置 */}
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-2">
@@ -200,7 +200,7 @@ export default function SwapPage() {
                   </div>
                 </div>
 
-                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl border border-gray-200 hover:border-blue-300 transition-colors overflow-hidden">
+                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl border border-gray-200 hover:border-gray-400 transition-colors overflow-hidden">
                   <div className="flex items-center h-[64px]">
                     {/* 输入区域：只左圆角，占满剩余空间 */}
                     <div className="flex-1 pl-4 pr-2 flex items-center bg-transparent rounded-l-2xl">
@@ -268,7 +268,7 @@ export default function SwapPage() {
                   size="icon"
                   onClick={switchTokens}
                   disabled={!fromToken || !toToken}
-                  className="h-12 w-12 rounded-full border-4 border-white bg-gradient-to-br from-gray-50 to-gray-100 hover:from-blue-50 hover:to-blue-100 shadow-lg hover:shadow-xl transition-all mt-4 cursor-pointer"
+                  className="h-12 w-12 rounded-full border-4 border-white bg-gradient-to-br from-gray-50 to-gray-100 hover:from-gray-100 hover:to-gray-200 shadow-lg hover:shadow-xl transition-all mt-4 cursor-pointer"
                 >
                   <ArrowDownUp className="h-5 w-5 text-gray-700" />
                 </Button>
@@ -283,13 +283,13 @@ export default function SwapPage() {
                   </span>
                 </div>
 
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl overflow-hidden border border-blue-200">
+                <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl overflow-hidden border border-gray-200">
                   <div className="flex items-center h-[64px]"> {/* 固定高度，控制整体行高 */}
                     <div className={`flex-1 pl-4 pr-2 text-3xl font-bold ${toAmount ? 'text-gray-900' : 'text-gray-300 flex items-center bg-transparent rounded-l-2xl'
                       }`}>
                       {isLoading ? (
                         <div className="flex items-center gap-2">
-                          <div className="h-6 w-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                          <div className="h-6 w-6 border-2 border-gray-600 border-t-transparent rounded-full animate-spin" />
                           <span className="text-lg">Fetching price quote...</span>
                         </div>
                       ) : (
@@ -424,7 +424,7 @@ export default function SwapPage() {
                 <Zap className="h-6 w-6 text-white" />
               </div>
               <h3 className="font-semibold text-gray-900 mb-1">Fast</h3>
-              <p className="text-xs text-gray-400">Fast transaction confirmation on-chain</p>
+              <p className="text-xs text-gray-400">Fast transaction confirmation</p>
             </div>
 
             <div className="text-center p-4 bg-white/60 backdrop-blur-sm rounded-xl border border-gray-100">
