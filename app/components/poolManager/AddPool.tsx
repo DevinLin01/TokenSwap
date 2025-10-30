@@ -1,9 +1,9 @@
 /*
- * @Description: 
+ * @Description: 添加 Pool 组件
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-10-21 11:12:09
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-30 12:37:54
+ * @LastEditTime: 2025-10-30 16:25:18
  */
 'use client';
 
@@ -19,6 +19,7 @@ import { priceToTick, tickToPrice, alignToSpacing, priceToSqrtPriceX96, getTickS
 import { ArrowUpFromDot } from "lucide-react";
 import { formatAddress } from '../../utils/tools';
 import { useTokenStore } from '@/app/stores/tokenStore';
+import { toast } from "@/lib/toast";
 
 
 interface AddPoolProps {
@@ -59,9 +60,6 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
     useEffect(() => {
         setMounted(true);
     }, []);
-
-    console.log('[777] formData', formData);
-    console.log('[78] tokens[formData.token0]', tokens[formData.token0.toLowerCase()], formData.token0);
 
     // ✅ 核心：自动计算所有派生值
     useEffect(() => {
@@ -106,6 +104,7 @@ export default function AddPool({ contractAddress, onSuccess }: AddPoolProps) {
     useEffect(() => {
         if (isConfirmed && onSuccess) {
             onSuccess();
+            toast.success("Pool 创建成功", "流动性已添加，交易已开启");
         }
     }, [isConfirmed, onSuccess]);
 

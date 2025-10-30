@@ -3,7 +3,7 @@
  * @Author: linxu devinlin9679@gmail.com
  * @Date: 2025-09-15 19:15:12
  * @LastEditors: linxu devinlin9679@gmail.com
- * @LastEditTime: 2025-10-30 15:32:55
+ * @LastEditTime: 2025-10-30 16:04:58
  */
 
 'use client'
@@ -19,6 +19,7 @@ import config from './config';
 import Header from "./components/Header";
 import { motion } from "framer-motion";
 import { usePathname } from "next/navigation"; // ← 关键
+import ToastContainer from "./components/common/ToastContainer";
 
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 
@@ -43,6 +44,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               >
                 {children}
               </motion.main>
+              {/* 全局 Toast */}
+              <ToastContainer />
             </RainbowKitProvider>
           </QueryClientProvider>
         </WagmiProvider>
